@@ -1,6 +1,6 @@
 import type { ProviderDoc } from '../types';
 
-export type ProviderKind = 'openai-compat' | 'anthropic' | 'gemini';
+export type ProviderKind = 'openai-compat' | 'anthropic' | 'gemini' | 'ollama';
 
 export interface ProviderCatalogEntry {
   id: string;
@@ -30,6 +30,7 @@ export const PROVIDER_ENV_VARS: Record<string, string> = {
   gemini: 'VITE_GEMINI_API_KEY',
   deepseek: 'VITE_DEEPSEEK_API_KEY',
   groq: 'VITE_GROQ_API_KEY',
+  ollama: 'VITE_OLLAMA_API_KEY',
   custom: 'VITE_CUSTOM_API_KEY',
 };
 
@@ -88,6 +89,15 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     suggestions: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
   },
   {
+    id: 'ollama',
+    name: 'Ollama (local)',
+    kind: 'ollama',
+    baseUrl: 'http://localhost:11434/v1',
+    model: 'llama3.1',
+    suggestions: ['llama3.1', 'llama3.2', 'llama3.2:3b', 'llama3.2:1b', 'qwen2.5', 'mistral', 'gemma2'],
+    browserNote: 'Ollama runs locally on your machine. Make sure the Ollama app is running and the model is pulled.',
+  },
+  {
     id: 'custom',
     name: 'Custom API (OpenAI-compatible)',
     kind: 'openai-compat',
@@ -135,5 +145,6 @@ export function runtimeFromDoc(entry: ProviderCatalogEntry, doc: ProviderDoc | u
 }
 
 export function isRuntimeUsable(rt: ProviderRuntime): boolean {
+  if (rt.kind === 'ollama') return !!(rt.baseUrl && rt.model);
   return !!(rt.apiKey && rt.baseUrl && rt.model);
 }

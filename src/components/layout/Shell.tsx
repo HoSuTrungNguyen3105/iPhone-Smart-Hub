@@ -4,6 +4,7 @@ import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu as MenuIcon, Plus, Sear
 import { NAV } from './nav';
 import { useApp } from '../../context/app';
 import { api } from '../../lib/api';
+import { useFetch } from '../../lib/hooks';
 import { cx, fmtToday, timeAgo } from '../../lib/utils';
 import type { Activity, Shortcut, Workflow as Wf } from '../../lib/types';
 import { Badge, Loading, Modal } from '../ui';
@@ -194,9 +195,11 @@ function QuickAction() {
 export function Shell() {
   const { settings, saveSettings, user } = useApp();
   const loc = useLocation();
+  const nav = useNavigate();
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ish.sidebar') === '1'; } catch { return false; } });
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
+  const shortcuts = useFetch<Shortcut[]>('/shortcuts');
 
   useEffect(() => { try { localStorage.setItem('ish.sidebar', collapsed ? '1' : '0'); } catch { /* private mode */ } }, [collapsed]);
   useEffect(() => setDrawer(false), [loc.pathname]);
@@ -205,6 +208,37 @@ export function Shell() {
     document.addEventListener('keydown', fn);
     return () => document.removeEventListener('keydown', fn);
   }, []);
+
+  useEffect(() => {
+    const list = shortcuts.data ?? [];
+    const fn = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const mods = {
+        ctrl: e.ctrlKey || e.metaKey,
+        shift: e.shiftKey,
+        alt: e.altKey,
+      };
+      for (const s of list) {
+        if (!s.hotkey || s.status !== 'active') continue;
+        const parts = s.hotkey.toLowerCase().split('+').map((p) => p.trim());
+        const wantsCtrl = parts.includes('ctrl') || parts.includes('cmd');
+        const wantsShift = parts.includes('shift');
+        const wantsAlt = parts.includes('alt');
+        const baseKey = parts.find((p) => p !== 'ctrl' && p !== 'cmd' && p !== 'shift' && p !== 'alt');
+        if (!baseKey) continue;
+        if (mods.ctrl !== wantsCtrl) continue;
+        if (mods.shift !== wantsShift) continue;
+        if (mods.alt !== wantsAlt) continue;
+        if (key !== baseKey) continue;
+        e.preventDefault();
+        void api.post(`/shortcuts/${s.id}/run`, {}).then(() => {
+          nav(`/shortcuts?run=${encodeURIComponent(s.name)}`);
+        });
+      }
+    };
+    document.addEventListener('keydown', fn);
+    return () => document.removeEventListener('keydown', fn);
+  }, [shortcuts.data, nav]);
 
   const dark = document.documentElement.dataset.theme === 'dark';
   return (

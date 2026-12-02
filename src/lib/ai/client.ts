@@ -54,7 +54,7 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
 
 /** Direct browser call. The API key never leaves this device except to the provider. */
 export async function complete(rt: ProviderRuntime, opts: CompleteOptions): Promise<string> {
-  if (!rt.apiKey) throw new Error(`No API key configured for this provider. Set ${envVarName(rt.id) || 'its VITE_*_API_KEY variable'} in the project's .env file, then restart dev / rebuild.`);
+  if (!rt.apiKey && rt.kind !== 'ollama') throw new Error(`No API key configured for this provider. Set ${envVarName(rt.id) || 'its VITE_*_API_KEY variable'} in the project's .env file, then restart dev / rebuild.`);
   if (!rt.baseUrl) throw new Error('No base URL configured for this provider');
   if (!rt.model) throw new Error('No model configured for this provider');
 
@@ -115,7 +115,7 @@ export function providerViews() {
       id: entry.id,
       name: entry.name,
       kind: entry.kind,
-      enabled: !!doc?.enabled,
+      enabled: !!doc?.enabled || !!rt.apiKey,
       model: rt.model,
       baseUrl: rt.baseUrl,
       suggestions: entry.suggestions,
@@ -134,16 +134,28 @@ export function providerViews() {
 export function pickRuntime(requestedId?: string): ProviderRuntime | null {
   const data = db.data;
   const order = [requestedId, data.settings.defaultProvider, ...PROVIDER_CATALOG.map((p) => p.id)].filter(Boolean) as string[];
+
+  // If a specific provider was requested, try it first and throw if not usable.
+  if (requestedId) {
+    const entry = PROVIDER_CATALOG.find((p) => p.id === requestedId);
+    if (entry) {
+      const doc = data.providers[requestedId];
+      const rt = runtimeFromDoc(entry, doc);
+      const usable = rt.kind === 'ollama' ? !!(rt.baseUrl && rt.model) : !!(rt.apiKey && rt.baseUrl && rt.model);
+      if (usable) return rt;
+      throw new Error(`Provider "${entry.name}" is not fully configured (key, base URL and model are required).`);
+    }
+  }
+
+  // Fall back to default provider or catalog order (skipping the already-tried requestedId).
   for (const id of order) {
+    if (id === requestedId) continue;
     const entry = PROVIDER_CATALOG.find((p) => p.id === id);
     if (!entry) continue;
     const doc = data.providers[id];
     const rt = runtimeFromDoc(entry, doc);
-    if (!doc?.enabled && !rt.apiKey) continue;
+    if (rt.kind !== 'ollama' && !doc?.enabled && !rt.apiKey) continue;
     if (isRuntimeUsable(rt)) return rt;
-    if (id === requestedId) {
-      throw new Error(`Provider "${entry.name}" is not fully configured (key, base URL and model are required).`);
-    }
   }
   return null;
 }
@@ -163,3 +175,64 @@ export async function aiComplete(
     throw e;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Fetch available models from the provider API                       */
+/* ------------------------------------------------------------------ */
+export interface ProviderModel {
+  id: string;
+  name: string;
+}
+
+async function fetchJson(url: string, headers: Record<string, string>, timeoutMs: number): Promise<any> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers, signal: ctrl.signal, credentials: 'omit', mode: 'cors' });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* not json */ }
+    if (!res.ok) {
+      const msg = json?.error?.message || json?.error || json?.message || text;
+      throw new Error(`Provider HTTP ${res.status}: ${String(msg).slice(0, 200)}`);
+    }
+    return json;
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw new Error(`Provider timed out after ${Math.round(timeoutMs / 1000)}s`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Call the provider's models endpoint and return a list of {id, name}. */
+export async function fetchProviderModels(rt: ProviderRuntime): Promise<ProviderModel[]> {
+  const headers: Record<string, string> = {};
+  if (rt.apiKey && rt.kind !== 'gemini' && rt.kind !== 'ollama') headers['authorization'] = `Bearer ${rt.apiKey}`;
+  if (rt.kind === 'anthropic') {
+    headers['x-api-key'] = rt.apiKey;
+    headers['anthropic-version'] = '2023-06-01';
+  }
+  if (rt.kind === 'gemini') headers['x-goog-api-key'] = rt.apiKey;
+
+  let data: any;
+  let ids: string[] = [];
+
+  if (rt.kind === 'ollama') {
+    data = await fetchJson(`${rt.baseUrl.replace(/\/+$/, '')}/api/tags`, headers, 30000);
+    ids = (data?.models || []).map((m: any) => m.name || m.id).filter(Boolean);
+  } else if (rt.kind === 'gemini') {
+    data = await fetchJson(`https://generativelanguage.googleapis.com/v1beta/models?key=${rt.apiKey}`, headers, 30000);
+    ids = (data?.models || []).map((m: any) => m.name?.replace(/^models\//, '') || m.id).filter(Boolean);
+  } else if (rt.kind === 'anthropic') {
+    data = await fetchJson('https://api.anthropic.com/v1/models', headers, 30000);
+    ids = (data?.data || []).map((m: any) => m.id).filter(Boolean);
+  } else {
+    // openai-compat: openai, groq, deepseek, custom
+    data = await fetchJson(`${rt.baseUrl.replace(/\/+$/, '')}/models`, headers, 30000);
+    ids = (data?.data || []).map((m: any) => m.id).filter(Boolean);
+  }
+
+  return ids.map((id: string) => ({ id, name: id }));
+}
+

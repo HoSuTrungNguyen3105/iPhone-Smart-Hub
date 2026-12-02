@@ -12,6 +12,7 @@ const Assistant = lazy(() => import('./pages/Assistant'));
 const Composer = lazy(() => import('./pages/Composer'));
 const Integrations = lazy(() => import('./pages/Integrations'));
 const Shortcuts = lazy(() => import('./pages/Shortcuts'));
+const Studio = lazy(() => import('./pages/Studio'));
 const History = lazy(() => import('./pages/History'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Triggers = lazy(() => import('./pages/Triggers'));
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="composer" element={<Composer />} />
             <Route path="integrations" element={<Integrations />} />
             <Route path="shortcuts" element={<Shortcuts />} />
+            <Route path="shortcuts/edit" element={<Studio />} />
             <Route path="workflows" element={<WorkflowList />} />
             <Route path="workflows/:id" element={<WorkflowEdit />} />
             <Route path="history" element={<History />} />

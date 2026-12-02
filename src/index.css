@@ -140,3 +140,11 @@ textarea {
   width: 10px;
   height: 10px;
 }
+
+@keyframes animate-dot {
+  0%, 60%, 100% { transform: initial; }
+  30% { transform: translateY(-10px); }
+}
+.animate-dot {
+  animation: animate-dot 1.4s infinite both;
+}

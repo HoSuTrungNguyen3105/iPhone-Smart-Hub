@@ -1,0 +1,748 @@
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import { config } from './config.js';
+import { jwtSecret, safeEqual, uid, encryptSecret, randomToken } from './crypto.js';
+import { NODE_TYPES, SUPPORT_LABELS, SUPPORT_LEVELS, classify, TRIGGER_KINDS } from './catalog.js';
+import { PROVIDER_CATALOG, defaultProviderDoc, resolveRuntime, complete } from './ai/providers.js';
+import { generateWorkflow, generateShortcut, analyze } from './ai/planner.js';
+import { executeWorkflow } from './executor.js';
+
+const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const now = () => new Date().toISOString();
+const COOKIE = 'ish_session';
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+const notFound = (what) => new HttpError(404, `${what} not found`);
+
+/* ----------------------------- validation ----------------------------- */
+const ShortcutIn = z.object({
+  name: z.string().trim().min(1).max(80),
+  category: z.string().trim().max(40).optional().default('General'),
+  description: z.string().max(300).optional().default(''),
+  status: z.enum(['active', 'inactive']).optional().default('active'),
+  favorite: z.boolean().optional().default(false),
+  inputTemplate: z.string().max(1000).optional().default(''),
+  hotkey: z.string().max(40).optional().default(''),
+});
+
+const NodeIn = z.object({
+  id: z.string().min(1).max(60),
+  type: z.enum(NODE_TYPES),
+  label: z.string().max(80),
+  config: z.record(z.any()).default({}),
+  note: z.string().max(400).optional().default(''),
+  position: z.object({ x: z.number(), y: z.number() }).default({ x: 0, y: 0 }),
+});
+const EdgeIn = z.object({
+  id: z.string().min(1).max(160),
+  source: z.string(),
+  target: z.string(),
+  sourceHandle: z.string().nullable().optional(),
+  label: z.string().max(40).optional(),
+});
+const WorkflowIn = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().max(500).optional().default(''),
+  status: z.enum(['draft', 'active', 'archived']).optional().default('draft'),
+  nodes: z.array(NodeIn).max(60).default([]),
+  edges: z.array(EdgeIn).max(120).default([]),
+  generatedBy: z.string().max(100).optional(),
+  prompt: z.string().max(2000).optional(),
+});
+
+function cleanWorkflow(body) {
+  const w = WorkflowIn.parse(body);
+  const ids = new Set(w.nodes.map((n) => n.id));
+  w.nodes = w.nodes.map((n) => ({ ...n, support: classify(n) })); // classification is always server-side
+  w.edges = w.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  return w;
+}
+
+const ProviderIn = z.object({
+  enabled: z.boolean().optional(),
+  model: z.string().trim().max(120).optional(),
+  baseUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((v) => v === '' || /^https?:\/\//i.test(v), 'Base URL must start with http:// or https://')
+    .optional(),
+  apiKey: z.string().max(500).optional(),
+  clearKey: z.boolean().optional(),
+});
+
+const SettingsIn = z.object({
+  theme: z.enum(['dark', 'light', 'system']).optional(),
+  timezone: z.string().max(60).optional(),
+  defaultProvider: z.string().max(40).optional(),
+  liveAIInDemo: z.boolean().optional(),
+  displayName: z.string().trim().min(1).max(40).optional(),
+});
+
+/* ------------------------------ factory ------------------------------- */
+export function buildApi(store) {
+  const api = express.Router();
+
+  /* ---- helpers bound to the store ---- */
+  const log = (type, message, meta = {}) => store.insert('activities', { id: uid(), ts: now(), type, message, meta, source: 'user' });
+  const trackUsage = (providerId, kind, ok) => store.insert('usage', { id: uid(), ts: now(), providerId, kind, ok, source: 'user' });
+  const getSettings = async () => (await store.getDoc('settings')) || {};
+
+  async function providerView(entry) {
+    const doc = (await store.get('providers', entry.id)) || defaultProviderDoc(entry);
+    const rt = resolveRuntime(entry, doc);
+    const settings = await getSettings();
+    return {
+      id: entry.id,
+      name: entry.name,
+      kind: entry.kind,
+      enabled: !!doc.enabled,
+      model: doc.model || entry.model,
+      baseUrl: doc.baseUrl ?? entry.baseUrl,
+      suggestions: entry.suggestions,
+      hasKey: !!rt.apiKey,
+      keySource: rt.keySource,
+      keyLast4: rt.keySource === 'stored' ? doc.keyLast4 : '',
+      status: doc.status,
+      lastTestedAt: doc.lastTestedAt,
+      lastError: doc.lastError,
+      isDefault: settings.defaultProvider === entry.id,
+    };
+  }
+
+  /** Pick the provider runtime to use; null if none is usable. */
+  async function pickRuntime(requestedId) {
+    const settings = await getSettings();
+    const order = [requestedId, settings.defaultProvider, ...PROVIDER_CATALOG.map((p) => p.id)].filter(Boolean);
+    for (const id of order) {
+      const entry = PROVIDER_CATALOG.find((p) => p.id === id);
+      if (!entry) continue;
+      const doc = await store.get('providers', id);
+      if (entry.kind !== 'ollama' && !doc?.enabled && !process.env[entry.envKey]) continue;
+      const rt = resolveRuntime(entry, doc);
+      if ((entry.kind === 'ollama' ? (rt.baseUrl && rt.model) : (rt.apiKey && rt.baseUrl && rt.model))) return rt;
+      if (id === requestedId) throw new HttpError(400, `Provider "${entry.name}" is not fully configured (key, base URL and model are required).`);
+    }
+    return null;
+  }
+
+  /* ------------------------------ public ------------------------------ */
+  api.get('/health', (req, res) => res.json({ ok: true, storage: store.kind, time: now() }));
+
+  const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts, try again later.' } });
+  const adminHash = config.admin.hash || bcrypt.hashSync(config.admin.password, 12);
+
+  api.post(
+    '/auth/login',
+    loginLimiter,
+    h(async (req, res) => {
+      const { email, password } = z.object({ email: z.string().max(200), password: z.string().max(200) }).parse(req.body);
+      const okEmail = safeEqual(email.trim().toLowerCase(), config.admin.email);
+      const okPass = await bcrypt.compare(password, adminHash); // always run to keep timing similar
+      if (!okEmail || !okPass) throw new HttpError(401, 'Invalid email or password');
+      const token = jwt.sign({ sub: config.admin.email }, jwtSecret, { expiresIn: '7d' });
+      res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 7 * 86400000, path: '/' });
+      await log('auth.login', 'Signed in');
+      res.json({ email: config.admin.email });
+    }),
+  );
+  api.post('/auth/logout', (req, res) => {
+    res.clearCookie(COOKIE, { path: '/' });
+    res.json({ ok: true });
+  });
+
+  // Webhook for iOS Shortcuts / n8n (token-protected, not cookie-protected)
+  const hookLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+  api.post(
+    '/hooks/:workflowId',
+    hookLimiter,
+    h(async (req, res) => {
+      const meta = (await store.getDoc('meta')) || {};
+      const token = req.get('x-hook-token') || req.query.token || '';
+      if (!meta.hookToken || !safeEqual(token, meta.hookToken)) throw new HttpError(401, 'Invalid hook token');
+      const wf = await store.get('workflows', req.params.workflowId);
+      if (!wf) throw notFound('Workflow');
+      if (wf.status !== 'active') throw new HttpError(409, 'Workflow is not active');
+      const input = typeof req.body === 'string' ? req.body : Object.keys(req.body || {}).length ? req.body : null;
+      const ex = await executeWorkflow(wf, { input, trigger: 'webhook' });
+      await store.insert('executions', ex);
+      await log('workflow.webhook', `Webhook ran "${wf.name}" (${ex.status})`, { workflowId: wf.id, executionId: ex.id });
+      res.json({ executionId: ex.id, status: ex.status, result: ex.result, shortcutUrls: ex.steps.filter((s) => s.url).map((s) => s.url) });
+    }),
+  );
+
+  /* ---------------------------- auth wall ---------------------------- */
+  const requireAuth = (req, res, next) => {
+    try {
+      const t = req.cookies?.[COOKIE];
+      if (!t) throw new Error('no token');
+      req.user = jwt.verify(t, jwtSecret);
+      next();
+    } catch {
+      res.status(401).json({ error: 'Not authenticated' });
+    }
+  };
+  api.get('/auth/me', requireAuth, async (req, res) => res.json({ email: req.user.sub }));
+  api.use(requireAuth);
+
+  /* ------------------------------- meta ------------------------------- */
+  api.get(
+    '/meta',
+    h(async (req, res) => {
+      const demo = {};
+      for (const c of ['shortcuts', 'workflows', 'executions', 'activities', 'usage', 'conversations']) {
+        demo[c] = (await store.list(c)).filter((d) => d.source === 'demo').length;
+      }
+      res.json({
+        storage: store.kind,
+        nodeTypes: NODE_TYPES,
+        triggerKinds: TRIGGER_KINDS,
+        supportLevels: SUPPORT_LEVELS,
+        supportLabels: SUPPORT_LABELS,
+        demo,
+        hasDemo: Object.values(demo).some((n) => n > 0),
+        publicUrl: config.publicUrl,
+      });
+    }),
+  );
+
+  /* ----------------------------- shortcuts ---------------------------- */
+  api.get('/shortcuts', h(async (req, res) => res.json((await store.list('shortcuts')).sort((a, b) => a.name.localeCompare(b.name)))));
+  api.post(
+    '/shortcuts',
+    h(async (req, res) => {
+      const body = ShortcutIn.parse(req.body);
+      const doc = { id: uid(), ...body, runCount: 0, lastUsedAt: null, createdAt: now(), updatedAt: now(), source: 'user' };
+      await store.insert('shortcuts', doc);
+      await log('shortcut.create', `Created shortcut "${doc.name}"`, { id: doc.id });
+      res.status(201).json(doc);
+    }),
+  );
+  api.get(
+    '/shortcuts/export',
+    h(async (req, res) => {
+      const items = (await store.list('shortcuts')).map(({ id, runCount, lastUsedAt, createdAt, updatedAt, source, ...rest }) => rest);
+      res.setHeader('content-disposition', 'attachment; filename="shortcuts-export.json"');
+      res.json({ format: 'iphone-smart-hub/shortcuts@1', exportedAt: now(), items });
+    }),
+  );
+  api.post(
+    '/shortcuts/import',
+    h(async (req, res) => {
+      const body = z.object({ items: z.array(ShortcutIn).max(500) }).parse(req.body);
+      const created = [];
+      for (const s of body.items) {
+        const doc = { id: uid(), ...s, runCount: 0, lastUsedAt: null, createdAt: now(), updatedAt: now(), source: 'user' };
+        await store.insert('shortcuts', doc);
+        created.push(doc);
+      }
+      await log('shortcut.import', `Imported ${created.length} shortcut(s)`);
+      res.status(201).json({ imported: created.length });
+    }),
+  );
+  api.get(
+    '/shortcuts/:id',
+    h(async (req, res) => {
+      const doc = await store.get('shortcuts', req.params.id);
+      if (!doc) throw notFound('Shortcut');
+      res.json(doc);
+    }),
+  );
+  api.put(
+    '/shortcuts/:id',
+    h(async (req, res) => {
+      const body = ShortcutIn.parse(req.body);
+      const doc = await store.update('shortcuts', req.params.id, { ...body, updatedAt: now() });
+      if (!doc) throw notFound('Shortcut');
+      await log('shortcut.update', `Updated shortcut "${doc.name}"`, { id: doc.id });
+      res.json(doc);
+    }),
+  );
+  api.patch(
+    '/shortcuts/:id/favorite',
+    h(async (req, res) => {
+      const cur = await store.get('shortcuts', req.params.id);
+      if (!cur) throw notFound('Shortcut');
+      res.json(await store.update('shortcuts', cur.id, { favorite: !cur.favorite, updatedAt: now() }));
+    }),
+  );
+  api.post(
+    '/shortcuts/:id/duplicate',
+    h(async (req, res) => {
+      const cur = await store.get('shortcuts', req.params.id);
+      if (!cur) throw notFound('Shortcut');
+      const doc = { ...cur, id: uid(), name: `${cur.name} (copy)`.slice(0, 80), runCount: 0, lastUsedAt: null, createdAt: now(), updatedAt: now(), source: 'user' };
+      await store.insert('shortcuts', doc);
+      await log('shortcut.create', `Duplicated shortcut "${cur.name}"`, { id: doc.id });
+      res.status(201).json(doc);
+    }),
+  );
+  // Records that the user launched it. The server cannot know whether iOS really ran it.
+  api.post(
+    '/shortcuts/:id/run',
+    h(async (req, res) => {
+      const cur = await store.get('shortcuts', req.params.id);
+      if (!cur) throw notFound('Shortcut');
+      const input = typeof req.body?.input === 'string' ? req.body.input : cur.inputTemplate;
+      const url = `shortcuts://run-shortcut?name=${encodeURIComponent(cur.name)}${input ? `&input=text&text=${encodeURIComponent(input)}` : ''}`;
+      const doc = await store.update('shortcuts', cur.id, { runCount: (cur.runCount || 0) + 1, lastUsedAt: now() });
+      await log('shortcut.run', `Launched shortcut "${cur.name}"`, { shortcutId: cur.id, name: cur.name });
+      res.json({ shortcut: doc, url });
+    }),
+  );
+  api.delete(
+    '/shortcuts/:id',
+    h(async (req, res) => {
+      const cur = await store.get('shortcuts', req.params.id);
+      if (!cur || !(await store.remove('shortcuts', req.params.id))) throw notFound('Shortcut');
+      await log('shortcut.delete', `Deleted shortcut "${cur.name}"`);
+      res.json({ ok: true });
+    }),
+  );
+
+  /* ----------------------------- workflows ---------------------------- */
+  api.get('/workflows', h(async (req, res) => res.json((await store.list('workflows')).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))));
+  api.get(
+    '/workflows/:id',
+    h(async (req, res) => {
+      const wf = await store.get('workflows', req.params.id);
+      if (!wf) throw notFound('Workflow');
+      res.json(wf);
+    }),
+  );
+  api.post(
+    '/workflows',
+    h(async (req, res) => {
+      const body = cleanWorkflow(req.body);
+      const doc = { id: uid(), ...body, createdAt: now(), updatedAt: now(), source: 'user' };
+      await store.insert('workflows', doc);
+      await log('workflow.create', `Saved workflow "${doc.name}"`, { id: doc.id, generatedBy: doc.generatedBy });
+      res.status(201).json(doc);
+    }),
+  );
+  api.put(
+    '/workflows/:id',
+    h(async (req, res) => {
+      const body = cleanWorkflow(req.body);
+      const doc = await store.update('workflows', req.params.id, { ...body, updatedAt: now() });
+      if (!doc) throw notFound('Workflow');
+      await log('workflow.update', `Updated workflow "${doc.name}"`, { id: doc.id });
+      res.json(doc);
+    }),
+  );
+  api.post(
+    '/workflows/:id/duplicate',
+    h(async (req, res) => {
+      const cur = await store.get('workflows', req.params.id);
+      if (!cur) throw notFound('Workflow');
+      const doc = { ...cur, id: uid(), name: `${cur.name} (copy)`.slice(0, 100), status: 'draft', createdAt: now(), updatedAt: now(), source: 'user' };
+      await store.insert('workflows', doc);
+      await log('workflow.create', `Duplicated workflow "${cur.name}"`, { id: doc.id });
+      res.status(201).json(doc);
+    }),
+  );
+  api.delete(
+    '/workflows/:id',
+    h(async (req, res) => {
+      const cur = await store.get('workflows', req.params.id);
+      if (!cur || !(await store.remove('workflows', req.params.id))) throw notFound('Workflow');
+      await log('workflow.delete', `Deleted workflow "${cur.name}"`);
+      res.json({ ok: true });
+    }),
+  );
+  // Demo run. Accepts an unsaved draft too ({workflow}) so the Composer can test before saving.
+  api.post(
+    '/workflows/:id/run',
+    h(async (req, res) => {
+      let wf;
+      if (req.params.id === 'draft') {
+        wf = { id: typeof req.body.workflowId === 'string' ? req.body.workflowId : 'draft', ...cleanWorkflow(req.body.workflow) };
+      } else {
+        wf = await store.get('workflows', req.params.id);
+        if (!wf) throw notFound('Workflow');
+      }
+      const settings = await getSettings();
+      let runtime = null;
+      if (req.body?.liveAI ?? settings.liveAIInDemo) runtime = await pickRuntime();
+      let aiCalls = 0;
+      const ex = await executeWorkflow(wf, { input: req.body?.input ?? null, runtime, trigger: 'manual-test', onAiUse: () => aiCalls++ });
+      for (let i = 0; i < aiCalls; i++) await trackUsage(runtime.id, 'workflow-ai-node', ex.status === 'success');
+      await store.insert('executions', ex);
+      await log('workflow.run', `Ran "${wf.name}" in demo mode (${ex.status})`, { workflowId: wf.id, executionId: ex.id });
+      res.json(ex);
+    }),
+  );
+
+  /* ------------------------------ AI -------------------------------- */
+  api.post(
+    '/ai/generate-workflow',
+    h(async (req, res) => {
+      const { prompt, providerId } = z.object({ prompt: z.string().trim().min(3).max(2000), providerId: z.string().optional() }).parse(req.body);
+      const runtime = await pickRuntime(providerId);
+      let result;
+      try {
+        result = await generateWorkflow(prompt, runtime);
+      } catch (e) {
+        if (runtime) await trackUsage(runtime.id, 'generate-workflow', false);
+        throw new HttpError(502, e.message);
+      }
+      if (runtime) await trackUsage(runtime.id, 'generate-workflow', true);
+      const analysis = analyze(result.workflow);
+      await log('ai.generate', `Generated workflow draft (${result.generatedBy})`, { prompt: prompt.slice(0, 120) });
+      res.json({ ...result, prompt, analysis, usedAI: !!runtime });
+    }),
+  );
+  api.post(
+    '/ai/generate-shortcut',
+    h(async (req, res) => {
+      const { prompt, providerId, modelId } = z.object({ prompt: z.string().trim().min(3).max(2000), providerId: z.string().optional(), modelId: z.string().optional() }).parse(req.body);
+      const runtime = await pickRuntime(providerId);
+      if (modelId && runtime) runtime.model = modelId;
+      let result;
+      try {
+        result = await generateShortcut(prompt, runtime);
+      } catch (e) {
+        if (runtime) await trackUsage(runtime.id, 'generate-shortcut', false);
+        throw new HttpError(502, e.message);
+      }
+      if (runtime) await trackUsage(runtime.id, 'generate-shortcut', true);
+      await log('ai.generate-shortcut', `Generated shortcut draft (${result.generatedBy})`, { prompt: prompt.slice(0, 120) });
+      res.json({ ...result, prompt, usedAI: !!runtime });
+    }),
+  );
+  api.post(
+    '/ai/analyze',
+    h(async (req, res) => {
+      const wf = cleanWorkflow(req.body.workflow);
+      res.json(analyze(wf, `${config.publicUrl}/api/hooks/${req.body.workflowId || '<WORKFLOW_ID>'}`));
+    }),
+  );
+
+  /* ---------------------------- assistant ---------------------------- */
+  const CHAT_SYSTEM = `You are the AI Assistant inside "iPhone Smart Hub", an admin dashboard for people who automate their iPhone.
+Be concise and practical; reply in the user's language.
+Be honest about iOS limits: a website/PWA cannot read the battery continuously, toggle Wi-Fi, read notifications, run in the background, control other apps or install Shortcuts without confirmation. Device events must come from an iOS Shortcuts Personal Automation that calls this app's webhook. If the user wants to turn an idea into an automation, tell them to press "Create workflow" in the chat toolbar or open AI Action Composer.`;
+
+  api.get(
+    '/conversations',
+    h(async (req, res) => {
+      const all = await store.list('conversations');
+      res.json(all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(({ messages, ...c }) => ({ ...c, messageCount: messages.length, preview: messages.at(-1)?.content?.slice(0, 120) || '' })));
+    }),
+  );
+  api.get(
+    '/conversations/:id',
+    h(async (req, res) => {
+      const c = await store.get('conversations', req.params.id);
+      if (!c) throw notFound('Conversation');
+      res.json(c);
+    }),
+  );
+  api.delete(
+    '/conversations/:id',
+    h(async (req, res) => {
+      if (!(await store.remove('conversations', req.params.id))) throw notFound('Conversation');
+      res.json({ ok: true });
+    }),
+  );
+  api.post(
+    '/assistant/chat',
+    h(async (req, res) => {
+      const { conversationId, message, providerId } = z
+        .object({ conversationId: z.string().optional(), message: z.string().trim().min(1).max(4000), providerId: z.string().optional() })
+        .parse(req.body);
+      let conv = conversationId ? await store.get('conversations', conversationId) : null;
+      if (conversationId && !conv) throw notFound('Conversation');
+      if (!conv) {
+        conv = { id: uid(), title: message.slice(0, 48), providerId: '', createdAt: now(), updatedAt: now(), messages: [], source: 'user' };
+        await store.insert('conversations', conv);
+      }
+      conv.messages.push({ role: 'user', content: message, ts: now() });
+      const runtime = await pickRuntime(providerId);
+      let reply;
+      let meta = {};
+      if (!runtime) {
+        reply = 'No AI provider is connected yet, so I cannot answer with a model. Open **AI Integrations**, add an API key for a provider, press *Test connection* and set it as default. Your message was saved.';
+        meta = { offline: true };
+      } else {
+        try {
+          const history = conv.messages.slice(-20).map((m) => ({ role: m.role, content: m.content }));
+          reply = await complete(runtime, { system: CHAT_SYSTEM, messages: history, maxTokens: 1200 });
+          await trackUsage(runtime.id, 'chat', true);
+          meta = { provider: runtime.id, model: runtime.model };
+        } catch (e) {
+          await trackUsage(runtime.id, 'chat', false);
+          reply = `The provider returned an error: ${e.message}`;
+          meta = { error: true, provider: runtime.id };
+        }
+      }
+      conv.messages.push({ role: 'assistant', content: reply, ts: now(), ...meta });
+      conv.updatedAt = now();
+      conv.providerId = runtime?.id || conv.providerId;
+      await store.update('conversations', conv.id, conv);
+      res.json(conv);
+    }),
+  );
+
+  /* ---------------------------- providers --------------------------- */
+  api.get('/providers', h(async (req, res) => res.json(await Promise.all(PROVIDER_CATALOG.map(providerView)))));
+  api.put(
+    '/providers/:id',
+    h(async (req, res) => {
+      const entry = PROVIDER_CATALOG.find((p) => p.id === req.params.id);
+      if (!entry) throw notFound('Provider');
+      const body = ProviderIn.parse(req.body);
+      const cur = (await store.get('providers', entry.id)) || defaultProviderDoc(entry);
+      const patch = {};
+      if (body.enabled !== undefined) patch.enabled = body.enabled;
+      if (body.model !== undefined) patch.model = body.model;
+      if (body.baseUrl !== undefined) patch.baseUrl = body.baseUrl.replace(/\/+$/, '');
+      if (body.clearKey) Object.assign(patch, { apiKeyEnc: '', keyLast4: '' });
+      if (body.apiKey) {
+        const k = body.apiKey.trim();
+        Object.assign(patch, { apiKeyEnc: encryptSecret(k), keyLast4: k.slice(-4) });
+      }
+      if (body.apiKey || body.clearKey || body.model !== undefined || body.baseUrl !== undefined) Object.assign(patch, { status: 'untested', lastError: '' });
+      const exists = await store.get('providers', entry.id);
+      if (exists) await store.update('providers', entry.id, patch);
+      else await store.insert('providers', { ...cur, ...patch });
+      await log('provider.update', `Updated provider ${entry.name}`, { id: entry.id });
+      res.json(await providerView(entry));
+    }),
+  );
+  api.post(
+    '/providers/:id/test',
+    h(async (req, res) => {
+      const entry = PROVIDER_CATALOG.find((p) => p.id === req.params.id);
+      if (!entry) throw notFound('Provider');
+      const doc = await store.get('providers', entry.id);
+      const rt = resolveRuntime(entry, doc);
+      let ok = false;
+      let error = '';
+      const t0 = Date.now();
+      try {
+        const text = await complete(rt, { messages: [{ role: 'user', content: 'Reply with the single word OK.' }], maxTokens: 16, timeoutMs: 20000 });
+        ok = typeof text === 'string' && text.length > 0;
+        if (!ok) error = 'Empty response';
+      } catch (e) {
+        error = e.message;
+      }
+      await store.update('providers', entry.id, { status: ok ? 'connected' : 'error', lastTestedAt: now(), lastError: error });
+      await trackUsage(entry.id, 'test', ok);
+      await log('provider.test', `Tested ${entry.name}: ${ok ? 'connected' : 'failed'}`, { id: entry.id });
+      res.json({ ok, error, ms: Date.now() - t0, provider: await providerView(entry) });
+    }),
+  );
+
+  /* ---------------------------- settings ---------------------------- */
+  api.get('/settings', h(async (req, res) => res.json(await getSettings())));
+  api.put(
+    '/settings',
+    h(async (req, res) => {
+      const body = SettingsIn.parse(req.body);
+      if (body.timezone) {
+        try {
+          new Intl.DateTimeFormat('en', { timeZone: body.timezone });
+        } catch {
+          throw new HttpError(400, 'Unknown timezone');
+        }
+      }
+      if (body.defaultProvider && !PROVIDER_CATALOG.some((p) => p.id === body.defaultProvider)) throw new HttpError(400, 'Unknown provider');
+      const next = { ...(await getSettings()), ...body };
+      await store.setDoc('settings', next);
+      await log('settings.update', 'Settings updated', { keys: Object.keys(body) });
+      res.json(next);
+    }),
+  );
+  api.get(
+    '/settings/hook',
+    h(async (req, res) => {
+      const meta = (await store.getDoc('meta')) || {};
+      res.json({ token: meta.hookToken, urlTemplate: `${config.publicUrl}/api/hooks/{workflowId}` });
+    }),
+  );
+  api.post(
+    '/settings/hook/regenerate',
+    h(async (req, res) => {
+      const meta = (await store.getDoc('meta')) || {};
+      meta.hookToken = randomToken(24);
+      await store.setDoc('meta', meta);
+      await log('security.hook', 'Webhook token regenerated');
+      res.json({ token: meta.hookToken });
+    }),
+  );
+
+  /* ------------------------------ data ------------------------------ */
+  api.get(
+    '/data/export',
+    h(async (req, res) => {
+      const out = { format: 'iphone-smart-hub/export@1', exportedAt: now(), settings: await getSettings() };
+      for (const c of ['shortcuts', 'workflows', 'executions', 'activities', 'conversations']) out[c] = await store.list(c);
+      // providers: never export keys
+      out.providers = (await Promise.all(PROVIDER_CATALOG.map(providerView))).map(({ id, name, model, baseUrl, enabled }) => ({ id, name, model, baseUrl, enabled }));
+      res.setHeader('content-disposition', 'attachment; filename="iphone-smart-hub-export.json"');
+      res.json(out);
+    }),
+  );
+  api.post(
+    '/data/clear',
+    h(async (req, res) => {
+      const { target } = z.object({ target: z.enum(['history', 'demo', 'activities', 'conversations']) }).parse(req.body);
+      const removed = {};
+      if (target === 'history') removed.executions = await store.removeWhere('executions');
+      if (target === 'activities') removed.activities = await store.removeWhere('activities');
+      if (target === 'conversations') removed.conversations = await store.removeWhere('conversations');
+      if (target === 'demo') {
+        for (const c of ['shortcuts', 'workflows', 'executions', 'activities', 'usage', 'conversations']) removed[c] = await store.removeWhere(c, { source: 'demo' });
+      }
+      await log('data.clear', `Cleared ${target}`, removed);
+      res.json({ removed });
+    }),
+  );
+
+  /* --------------------- executions / activity logs --------------------- */
+  api.get(
+    '/executions',
+    h(async (req, res) => {
+      const { status, from, to } = req.query;
+      let list = await store.list('executions');
+      if (status && ['success', 'failed', 'running'].includes(status)) list = list.filter((e) => e.status === status);
+      if (from) list = list.filter((e) => e.startedAt >= new Date(String(from)).toISOString());
+      if (to) list = list.filter((e) => e.startedAt <= new Date(new Date(String(to)).getTime() + 86400000).toISOString());
+      res.json(list.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 500));
+    }),
+  );
+  api.get(
+    '/executions/:id',
+    h(async (req, res) => {
+      const e = await store.get('executions', req.params.id);
+      if (!e) throw notFound('Execution');
+      res.json(e);
+    }),
+  );
+  api.get(
+    '/activities',
+    h(async (req, res) => {
+      const limit = Math.min(Number(req.query.limit) || 100, 500);
+      const type = req.query.type ? String(req.query.type) : '';
+      let list = await store.list('activities');
+      if (type) list = list.filter((a) => a.type.startsWith(type));
+      res.json(list.sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, limit));
+    }),
+  );
+
+  /* ---------------------- analytics + dashboard ---------------------- */
+  const dayKey = (tz) => {
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+    return (d) => f.format(new Date(d));
+  };
+
+  async function buildAnalytics(range) {
+    const settings = await getSettings();
+    const tz = settings.timezone || 'UTC';
+    const key = dayKey(tz);
+    const days = [];
+    const idx = new Map();
+    for (let i = range - 1; i >= 0; i--) {
+      const k = key(Date.now() - i * 86400000);
+      if (!idx.has(k)) {
+        idx.set(k, days.length);
+        days.push({ date: k, aiRequests: 0, execSuccess: 0, execFailed: 0, shortcutRuns: 0 });
+      }
+    }
+    const since = Date.now() - range * 86400000;
+    const demo = { aiRequests: 0, executions: 0, shortcutRuns: 0 };
+    for (const u of await store.list('usage')) {
+      const i = idx.get(key(u.ts));
+      if (i !== undefined && new Date(u.ts) >= since) {
+        days[i].aiRequests++;
+        if (u.source === 'demo') demo.aiRequests++;
+      }
+    }
+    for (const e of await store.list('executions')) {
+      const i = idx.get(key(e.startedAt));
+      if (i !== undefined) {
+        days[i][e.status === 'failed' ? 'execFailed' : 'execSuccess']++;
+        if (e.source === 'demo') demo.executions++;
+      }
+    }
+    const usage = new Map();
+    for (const a of await store.list('activities')) {
+      if (a.type !== 'shortcut.run') continue;
+      const i = idx.get(key(a.ts));
+      if (i === undefined) continue;
+      days[i].shortcutRuns++;
+      const name = a.meta?.name || 'Unknown';
+      usage.set(name, (usage.get(name) || 0) + 1);
+      if (a.source === 'demo') demo.shortcutRuns++;
+    }
+    const shortcutUsage = [...usage.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8);
+    return { range, timezone: tz, days, shortcutUsage, demo, hasDemo: Object.values(demo).some((n) => n > 0) };
+  }
+
+  api.get(
+    '/analytics',
+    h(async (req, res) => {
+      const range = [7, 30, 90].includes(Number(req.query.range)) ? Number(req.query.range) : 30;
+      res.json(await buildAnalytics(range));
+    }),
+  );
+
+  api.get(
+    '/dashboard',
+    h(async (req, res) => {
+      const [shortcuts, workflows, executions, usage, activities, conversations] = await Promise.all(
+        ['shortcuts', 'workflows', 'executions', 'usage', 'activities', 'conversations'].map((c) => store.list(c)),
+      );
+      const t = Date.now();
+      const inWin = (iso, from, to) => {
+        const v = new Date(iso).getTime();
+        return v >= from && v < to;
+      };
+      const w30 = [t - 30 * 86400000, t + 1];
+      const p30 = [t - 60 * 86400000, t - 30 * 86400000];
+      const ai30 = usage.filter((u) => inWin(u.ts, ...w30));
+      const aiPrev = usage.filter((u) => inWin(u.ts, ...p30));
+      const ok30 = executions.filter((e) => e.status === 'success' && inWin(e.startedAt, ...w30));
+      const okPrev = executions.filter((e) => e.status === 'success' && inWin(e.startedAt, ...p30));
+      const delta = (a, b) => (b === 0 ? null : Math.round(((a - b) / b) * 100));
+      const activeWf = workflows.filter((w) => w.status === 'active');
+      const analytics = await buildAnalytics(14);
+      const spark = (k) => analytics.days.map((d) => d[k]);
+      const demoOf = (arr) => arr.filter((x) => x.source === 'demo').length;
+      const settings = await getSettings();
+      const providers = await Promise.all(PROVIDER_CATALOG.map(providerView));
+      res.json({
+        stats: {
+          shortcuts: { value: shortcuts.length, demo: demoOf(shortcuts), delta: null },
+          workflows: { value: activeWf.length, total: workflows.length, demo: demoOf(activeWf), delta: null },
+          aiRequests: { value: ai30.length, demo: demoOf(ai30), delta: delta(ai30.length, aiPrev.length), spark: spark('aiRequests') },
+          tasksCompleted: { value: ok30.length, demo: demoOf(ok30), delta: delta(ok30.length, okPrev.length), spark: spark('execSuccess') },
+        },
+        recentActivities: activities.sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 8),
+        favoriteShortcuts: shortcuts.filter((s) => s.favorite).slice(0, 6),
+        recentWorkflows: workflows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5).map(({ nodes, edges, ...w }) => ({ ...w, nodeCount: nodes.length })),
+        recentConversations: conversations.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4).map(({ messages, ...c }) => ({ ...c, preview: messages.at(-1)?.content?.slice(0, 100) || '' })),
+        aiUsage: {
+          providers: providers.filter((p) => p.enabled || p.hasKey).map((p) => ({ id: p.id, name: p.name, status: p.status, isDefault: p.isDefault, model: p.model })),
+          defaultProvider: settings.defaultProvider || null,
+          requests30d: ai30.length,
+          failed30d: ai30.filter((u) => u.ok === false).length,
+        },
+        analytics14: analytics.days,
+      });
+    }),
+  );
+
+  return api;
+}
+
+export { HttpError };

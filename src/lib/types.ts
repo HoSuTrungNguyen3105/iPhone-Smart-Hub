@@ -12,13 +12,15 @@ export interface Shortcut {
   status: 'active' | 'inactive';
   favorite: boolean;
   inputTemplate: string;
+  hotkey: string;
   runCount: number;
   lastUsedAt: string | null;
   createdAt: string;
   updatedAt: string;
   source: Source;
 }
-export type ShortcutInput = Pick<Shortcut, 'name' | 'category' | 'description' | 'status' | 'favorite' | 'inputTemplate'>;
+
+export type ShortcutInput = Pick<Shortcut, 'name' | 'category' | 'description' | 'status' | 'favorite' | 'inputTemplate' | 'hotkey'>;
 
 export interface WFNode {
   id: string;

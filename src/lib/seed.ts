@@ -52,13 +52,13 @@ export function buildSeed(): SeedData {
   const at = iso(now);
 
   const shortcuts: Shortcut[] = [
-    ['Morning Briefing', 'Daily', true, "Reads today's calendar and weather aloud.", 'active', 2],
-    ['Log Water', 'Health', true, 'Adds 250 ml to the Health app.', 'active', 5],
-    ['Focus: Deep Work', 'Focus', false, 'Turns on a Focus mode and starts a timer.', 'active', 9],
-    ['Send ETA', 'Travel', false, 'Texts an ETA to a chosen contact.', 'inactive', 21],
-    ['Scan to Notes', 'Productivity', true, 'Scans a document into Notes.', 'active', 1],
-    ['Share Clipboard to Hub', 'Productivity', false, 'Opens this dashboard with the clipboard text ready to paste.', 'active', 3],
-  ].map(([name, category, favorite, description, status, d]) => ({
+    ['Morning Briefing', 'Daily', true, "Reads today's calendar and weather aloud.", 'active', 2, ''],
+    ['Log Water', 'Health', true, 'Adds 250 ml to the Health app.', 'active', 5, ''],
+    ['Focus: Deep Work', 'Focus', false, 'Turns on a Focus mode and starts a timer.', 'active', 9, ''],
+    ['Send ETA', 'Travel', false, 'Texts an ETA to a chosen contact.', 'inactive', 21, ''],
+    ['Scan to Notes', 'Productivity', true, 'Scans a document into Notes.', 'active', 1, ''],
+    ['Share Clipboard to Hub', 'Productivity', false, 'Opens this dashboard with the clipboard text ready to paste.', 'active', 3, ''],
+  ].map(([name, category, favorite, description, status, d, hotkey]) => ({
     id: uid(),
     name: name as string,
     category: category as string,
@@ -66,6 +66,7 @@ export function buildSeed(): SeedData {
     description: description as string,
     status: status as 'active' | 'inactive',
     inputTemplate: '',
+    hotkey: hotkey as string,
     runCount: Math.floor(r() * 40) + 3,
     lastUsedAt: iso(now - (d as number) * DAY - Math.floor(r() * DAY)),
     createdAt: iso(now - 30 * DAY),

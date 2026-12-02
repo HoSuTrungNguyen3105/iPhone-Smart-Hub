@@ -257,3 +257,189 @@ export async function generateWorkflow(prompt: string, runtime: ProviderRuntime 
   }
   return { workflow: normalizePlan(offlinePlan(prompt)), generatedBy: 'offline-rules' };
 }
+
+/* ------------------------------------------------------------------ */
+/* Shortcut generation (name, category, description, status, input)   */
+/* ------------------------------------------------------------------ */
+const SHORTCUT_SYSTEM = `You are an assistant for "iPhone Smart Hub". Convert the user's request into ONE JSON object only (no markdown, no prose) describing an Apple Shortcut entry for a dashboard catalogue.
+
+JSON shape:
+{"name": string, "category": string, "description": string, "status": "active"|"inactive", "inputTemplate": string}
+
+- name: the Shortcut name exactly as it appears (or should appear) in the iPhone Shortcuts app, max 80 chars.
+- category: one of "General", "Home", "Travel", "Work", "Health", "Finance", "Media", "Settings", "Automation", max 40 chars.
+- description: what the Shortcut does, max 300 chars.
+- status: "active" or "inactive".
+- inputTemplate: optional text sent when the shortcut runs, max 1000 chars; empty string if none.
+
+Reply in the same language as the user. Output ONLY the JSON object.`;
+
+/** Offline rule-based shortcut suggestion (no AI provider). */
+function offlineShortcut(prompt: string): { name: string; category: string; description: string; status: 'active' | 'inactive'; inputTemplate: string } {
+  const p = prompt.toLowerCase();
+  let name = prompt.trim().slice(0, 80) || 'New Shortcut';
+  if (name.length && !/^[A-ZÀÁÂÃĐÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯÂÊÔ]/i.test(name)) name = name.charAt(0).toUpperCase() + name.slice(1);
+  let category = 'General';
+  for (const [kw, cat] of [['máy casa|smart home|đèn|điều hòa|quạt', 'Home'], ['du lịch|travel|máy bay|khách sạn', 'Travel'], ['công việc|work|công|làm', 'Work'], ['sức khỏe|health|tap|gym|đi bộ|đạp xe', 'Health'], ['tiền|finance|chi tiêu|tiết kiệm', 'Finance'], ['nhạc|media|video|youtube|spotify', 'Media'], ['cài đặt|setting|wifi|bluetooth|pin|màn hình', 'Settings'], ['tự động|automation|shortcut|tự động hóa', 'Automation']]) {
+    if (new RegExp(kw, 'i').test(p)) { category = cat; break; }
+  }
+  let status: 'active' | 'inactive' = 'active';
+  let inputTemplate = '';
+  return { name, category, description: prompt.trim().slice(0, 300) || 'A shortcut created from your request.', status, inputTemplate };
+}
+
+export async function generateShortcut(prompt: string, runtime: ProviderRuntime | null): Promise<{ shortcut: { name: string; category: string; description: string; status: 'active' | 'inactive'; inputTemplate: string }; generatedBy: string; usedAI: boolean }> {
+  if (runtime) {
+    let lastErr: any;
+    let userMsg = prompt;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const text = await complete(runtime, { system: SHORTCUT_SYSTEM, messages: [{ role: 'user', content: userMsg }], json: true, maxTokens: 800 });
+        const data = extractJson(text);
+        return {
+          shortcut: {
+            name: String(data.name || '').trim().slice(0, 80) || 'New Shortcut',
+            category: String(data.category || 'General').trim().slice(0, 40) || 'General',
+            description: String(data.description || '').slice(0, 300),
+            status: data.status === 'inactive' ? 'inactive' : 'active',
+            inputTemplate: String(data.inputTemplate || '').slice(0, 1000),
+          },
+          generatedBy: `ai:${runtime.id}:${runtime.model}`,
+          usedAI: true,
+        };
+      } catch (e) {
+        lastErr = e;
+        if (e instanceof SyntaxError) {
+          userMsg = `${prompt}\n\n(Your previous answer was not valid JSON for the required schema. Reply with ONLY the JSON object.)`;
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw new Error(`AI returned an invalid shortcut: ${lastErr?.message || 'unknown error'}`);
+  }
+  return { shortcut: offlineShortcut(prompt), generatedBy: 'offline-rules', usedAI: false };
+}
+
+/* ------------------------------------------------------------------ */
+/* Action step generation                                             */
+/* ------------------------------------------------------------------ */
+const ACTION_SYSTEM = `You are an assistant for "iPhone Smart Hub" Shortcut Studio. Convert the user's request into a list of action steps for a visual Shortcut editor. Answer with ONE JSON object only (no markdown, no prose).
+
+JSON shape:
+{"name": string, "description": string, "actions": [
+  {"type": "shortcut_input", "name": "Shortcut Input", "config": {}, "description": "Receives input when triggered"},
+  {"type": "ask_ai", "name": "Ask AI", "config": {"prompt": "...", "provider": "default"}, "description": "..."}
+]}
+
+Available action types (use exactly these):
+- shortcut_input: Receives input when Shortcut runs
+- ask_for_input: Prompts user for text
+- get_clipboard: Reads clipboard
+- get_current_date: Returns current date/time
+- get_current_location: Gets GPS location
+- text: Static text block
+- combine_text: Joins text variables
+- split_text: Splits text by delimiter
+- replace_text: Replaces substring
+- speak_text: Speaks text aloud (TTS)
+- open_app: Opens an app
+- open_url: Opens URL in Safari
+- open_maps: Opens Maps to a location
+- open_safari: Opens URL in Safari
+- open_spotify: Opens Spotify app
+- play_music: Plays music
+- pause_music: Pauses music
+- next_track: Next track
+- previous_track: Previous track
+- select_playlist: Selects playlist
+- get_battery_level: Battery percentage
+- set_brightness: Screen brightness
+- set_volume: Volume level
+- set_focus_mode: Focus mode (Do Not Disturb, etc.)
+- set_low_power_mode: Low Power Mode on/off
+- if: Condition true/false
+- otherwise: Else branch
+- repeat: Repeat N times
+- repeat_each: Iterate over list
+- wait: Pause duration
+- set_variable: Store named variable
+- get_variable: Retrieve variable
+- ask_ai: Send to AI provider
+- summarize_text: Summarize text
+- translate_text: Translate text
+- extract_information: Extract structured info
+- classify_text: Classify text
+- generate_content: Generate new content
+- http_request: HTTP request
+- webhook: Trigger webhook
+- send_to_n8n: Send to n8n
+- receive_from_n8n: Receive from n8n
+- send_message: Send text message
+- create_message: Draft message
+- find_messages: Search messages
+- read_text: Read text from message
+
+Rules:
+1. Always start with shortcut_input as the first action
+2. Each action must have: type, name, config (object with defaults), description
+3. Config values should be meaningful defaults based on the user's request
+4. Use {{variable_name}} to reference outputs from previous actions
+5. Reply in the same language as the user
+6. Output ONLY the JSON object`;
+
+export async function generateShortcutActions(prompt: string, runtime: ProviderRuntime | null): Promise<{ name: string; description: string; actions: Array<{ type: string; name: string; config: Record<string, any>; description: string }>; generatedBy: string; usedAI: boolean }> {
+  if (runtime) {
+    let lastErr: any;
+    let userMsg = prompt;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const text = await complete(runtime, { system: ACTION_SYSTEM, messages: [{ role: 'user', content: userMsg }], json: true, maxTokens: 1500 });
+        const data = extractJson(text);
+        return {
+          name: String(data.name || '').trim().slice(0, 80) || 'New Shortcut',
+          description: String(data.description || '').slice(0, 300),
+          actions: Array.isArray(data.actions) ? data.actions.map((a: any) => ({
+            type: String(a.type || 'text'),
+            name: String(a.name || 'Action'),
+            config: a.config || {},
+            description: String(a.description || ''),
+          })) : [],
+          generatedBy: `ai:${runtime.id}:${runtime.model}`,
+          usedAI: true,
+        };
+      } catch (e) {
+        lastErr = e;
+        if (e instanceof SyntaxError) {
+          userMsg = `${prompt}\n\n(Your previous answer was not valid JSON. Reply with ONLY the JSON object.)`;
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw new Error(`AI returned invalid actions: ${lastErr?.message || 'unknown error'}`);
+  }
+  return offlineShortcutActions(prompt);
+}
+
+function offlineShortcutActions(prompt: string): { name: string; description: string; actions: Array<{ type: string; name: string; config: Record<string, any>; description: string }>; generatedBy: string; usedAI: boolean } {
+  const p = prompt.toLowerCase();
+  const name = prompt.trim().slice(0, 80) || 'New Shortcut';
+  const actions: Array<{ type: string; name: string; config: Record<string, any>; description: string }> = [
+    { type: 'shortcut_input', name: 'Shortcut Input', config: {}, description: 'Input received by this Shortcut' },
+  ];
+  if (/nói|speak|đọc|read/i.test(p)) {
+    actions.push({ type: 'speak_text', name: 'Speak Text', config: { text: '{{shortcut_input}}' }, description: 'Speaks the input aloud' });
+  } else if (/tóm tắt|summarize/i.test(p)) {
+    actions.push({ type: 'ask_ai', name: 'Ask AI', config: { prompt: 'Tóm tắt: {{shortcut_input}}', provider: 'default' }, description: 'Summarizes the input using AI' });
+    actions.push({ type: 'speak_text', name: 'Speak Text', config: { text: '{{aiResult}}' }, description: 'Speaks the AI summary' });
+  } else if (/thời tiết|weather/i.test(p)) {
+    actions.push({ type: 'http_request', name: 'HTTP Request', config: { method: 'GET', url: 'https://api.openweathermap.org/data/2.5/weather', body: '' }, description: 'Fetches weather data' });
+    actions.push({ type: 'speak_text', name: 'Speak Text', config: { text: '{{response}}' }, description: 'Speaks the weather' });
+  } else {
+    actions.push({ type: 'ask_ai', name: 'Ask AI', config: { prompt: prompt, provider: 'default' }, description: 'Processes the request with AI' });
+  }
+  return { name, description: prompt.trim().slice(0, 300) || 'A shortcut created from your request.', actions, generatedBy: 'offline-rules', usedAI: false };
+}
+
+

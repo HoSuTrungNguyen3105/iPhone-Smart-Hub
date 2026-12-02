@@ -1,6 +1,6 @@
 import { createProfile, db, isUnlocked, setUnlocked, verifyPasscode } from './db';
 import { classify } from './catalog';
-import { generateWorkflow, analyze } from './ai/planner';
+import { generateWorkflow, generateShortcut, generateShortcutActions, analyze } from './ai/planner';
 import { aiComplete, complete, pickRuntime, providerViews } from './ai/client';
 import { PROVIDER_CATALOG, defaultProviderDoc, runtimeFromDoc } from './ai/providerCatalog';
 import { executeWorkflow } from './executor';
@@ -57,6 +57,7 @@ function cleanShortcut(body: any) {
     status: body.status === 'inactive' ? 'inactive' as const : 'active' as const,
     favorite: !!body.favorite,
     inputTemplate: String(body.inputTemplate || '').slice(0, 1000),
+    hotkey: String(body.hotkey || '').trim().slice(0, 40),
   };
 }
 
@@ -372,6 +373,7 @@ async function handle(method: string, url: string, body: any): Promise<any> {
     return { shortcut: doc, url: runUrl };
   }
   mm = path.match(/^\/shortcuts\/([^/]+)$/);
+  if (mm && m === 'GET') return db.get('shortcuts', mm[1]) || fail(404, 'Shortcut not found');
   if (mm && m === 'PUT') {
     const input = cleanShortcut(body);
     const doc = db.update('shortcuts', mm[1], { ...input, updatedAt: now() }) || fail(404, 'Shortcut not found');
@@ -459,6 +461,61 @@ async function handle(method: string, url: string, body: any): Promise<any> {
     const analysis = analyze(result!.workflow, triggerUrl());
     db.log('ai.generate', `Generated workflow draft (${result!.generatedBy})`, { prompt: prompt.slice(0, 120) });
     return { ...result, prompt, analysis, usedAI: !!runtime };
+  }
+  if (path === '/ai/generate-shortcut' && m === 'POST') {
+    const prompt = String(body?.prompt || '').trim();
+    if (prompt.length < 3) fail(400, 'Prompt is too short');
+    if (prompt.length > 2000) fail(400, 'Prompt is too long');
+    const providerId = String(body?.providerId || '');
+    const modelId = String(body?.modelId || '');
+    const runtime = pickRuntime(providerId || undefined);
+    if (modelId && runtime) runtime.model = modelId;
+    let result;
+    try {
+      result = await generateShortcut(prompt, runtime);
+    } catch (e: any) {
+      if (runtime) db.trackUsage(runtime.id, 'generate-shortcut', false);
+      fail(502, e?.message || 'AI generation failed');
+    }
+    if (runtime) db.trackUsage(runtime.id, 'generate-shortcut', true);
+    db.log('ai.generate-shortcut', `Generated shortcut draft (${result!.generatedBy})`, { prompt: prompt.slice(0, 120) });
+    return { ...result, prompt, usedAI: !!runtime };
+  }
+  if (path === '/ai/compose-shortcut' && m === 'POST') {
+    const prompt = String(body?.prompt || '').trim();
+    if (prompt.length < 3) fail(400, 'Prompt is too short');
+    if (prompt.length > 2000) fail(400, 'Prompt is too long');
+    const providerId = String(body?.providerId || '');
+    const modelId = String(body?.modelId || '');
+    const runtime = pickRuntime(providerId || undefined);
+    if (modelId && runtime) runtime.model = modelId;
+    const currentWorkflow = body?.currentWorkflow;
+    let result: any = null;
+    try {
+      result = await generateShortcutActions(prompt, runtime);
+    } catch (e: any) {
+      if (runtime) db.trackUsage(runtime.id, 'generate-shortcut', false);
+      fail(502, e?.message || 'AI generation failed');
+    }
+    if (runtime) db.trackUsage(runtime.id, 'generate-shortcut', true);
+    if (!result) fail(502, 'AI generation returned no result');
+    db.log('ai.compose-shortcut', `Composed shortcut actions (${result.generatedBy})`, { prompt: prompt.slice(0, 120) });
+
+    // Convert AI-generated action steps into Studio action definitions.
+    const actions = (result.actions || []).map((a: any) => ({
+      id: `action_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      type: a.type || 'text',
+      name: a.name || 'Action',
+      icon: 'Sparkles',
+      color: '167 139 250',
+      config: a.config || {},
+      inputs: {},
+      outputs: {},
+      position: { x: 0, y: 0 },
+      description: a.description || '',
+      compatibility: 'api',
+    }));
+    return { text: result.description || `Generated ${actions.length} actions for: ${result.name}`, actions, provider: runtime ? runtime.id : 'offline', model: runtime ? runtime.model : 'offline-rules', shortcut: { name: result.name, description: result.description } };
   }
   if (path === '/ai/analyze' && m === 'POST') {
     const wf = cleanWorkflow(body?.workflow);
