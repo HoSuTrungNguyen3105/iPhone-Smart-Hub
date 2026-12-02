@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Copy, Download, Edit3, ExternalLink, Play, Plus, Search, Smartphone, Star, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, Edit3, ExternalLink, Play, Plus, Save, Search, Smartphone, Star, Trash2, Upload } from 'lucide-react';
 import { api } from '../lib/api';
+import { db } from '../lib/db';
 import { useFetch, useDebounced } from '../lib/hooks';
 import type { Shortcut, ShortcutInput } from '../lib/types';
 import { useApp } from '../context/app';
@@ -54,11 +55,30 @@ export default function Shortcuts() {
     } catch (e: any) { toast(e.message, 'err'); }
   };
 
+  const doBackup = () => {
+    // Full-app backup (same format as API Configuration > Export all data):
+    // shortcuts + workflows + notes + settings + everything else in db.exportAll().
+    // API keys are NOT included — they live in the project .env file.
+    download(`ish-backup-${new Date().toISOString().slice(0, 10)}.json`, db.exportAll());
+    db.log('data.export', 'Exported a full backup from Shortcuts');
+    toast('Full backup downloaded. Move it to another machine and use Import here to restore.');
+  };
   const doImport = async (f: File) => {
     try {
       const json = JSON.parse(await f.text());
+      const isFullBackup = !!json && typeof json === 'object' && !Array.isArray(json) &&
+        (String((json as any).format || '').startsWith('iphone-smart-hub/') ||
+          (Array.isArray((json as any).shortcuts) && (Array.isArray((json as any).workflows) || !!(json as any).settings)));
+      if (isFullBackup) {
+        const r = db.importAll(json);
+        const total = Object.values(r.imported).reduce((a, b) => a + b, 0);
+        toast(`Imported full backup: ${total} record(s). Reloading…`);
+        reload();
+        setTimeout(() => location.reload(), 900);
+        return;
+      }
       const items = Array.isArray(json) ? json : json.items;
-      if (!Array.isArray(items)) throw new Error('Expected {"items":[…]}');
+      if (!Array.isArray(items)) throw new Error('Expected {"items":[…]} or a full app backup');
       const r = await api.post<{ imported: number }>('/shortcuts/import', { items });
       toast(`Imported ${r.imported} shortcut(s)`); reload();
     } catch (e: any) { toast('Import failed: ' + e.message, 'err'); }
@@ -73,7 +93,8 @@ export default function Shortcuts() {
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
           <button className="btn" onClick={() => file.current?.click()}><Upload size={15} /><span className="hidden sm:inline">Import</span></button>
           <button className="btn" onClick={doExport}><Download size={15} /><span className="hidden sm:inline">Export</span></button>
-          <button className="btn btn-primary" onClick={() => setEdit({ form: { ...blank } })}><Plus size={15} /> New shortcut</button>
+          <button className="btn btn-primary" onClick={doBackup} title="Download a full backup of the whole app (shortcuts, workflows, notes, settings…) to move to another machine"><Save size={15} /> Sao lưu</button>
+          <button className="btn" onClick={() => setEdit({ form: { ...blank } })}><Plus size={15} /> New shortcut</button>
         </>} />
 
       <Panel flush>

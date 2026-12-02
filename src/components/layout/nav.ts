@@ -20,7 +20,7 @@ export const NAV: NavGroup[] = [
   { title: 'Automation', items: [
     { to: '/shortcuts', label: 'My Shortcuts', icon: Smartphone },
     { to: '/workflows', label: 'Workflow Studio', icon: Workflow },
-    { to: '/history', label: 'Automation History', icon: History },,
+    { to: '/history', label: 'Automation History', icon: History },
     { to: '/triggers', label: 'Triggers & Rules', icon: SlidersHorizontal },
   ] },
   { title: 'Personal Tools', items: [

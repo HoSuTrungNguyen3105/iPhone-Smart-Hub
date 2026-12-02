@@ -310,7 +310,7 @@ export default function Notes() {
               <button className="btn w-full justify-start" onClick={() => runAi('actions')} disabled={!!aiBusy}>{aiBusy === 'actions' ? <Spinner /> : <Wand2 size={15} />} Extract action items</button>
               <button className="btn w-full justify-start" onClick={() => runAi('week')} disabled={!!aiBusy}>{aiBusy === 'week' ? <Spinner /> : <CalendarDays size={15} />} Plan the next 7 days</button>
             </div>
-            {providers.length === 0 && <p className="mt-3 text-xs text-mute">Without a provider these buttons produce an honest local list. Add a key in AI Integrations for real summaries.</p>}
+            {providers.length === 0 && <p className="mt-3 text-xs text-mute">Without a provider these buttons produce an honest local list. Set a provider key in the project .env file (see AI Integrations) for real summaries.</p>}
           </Panel>
           <Panel title={<span className="flex items-center gap-2"><Sparkles size={15} className="text-accent" />Result</span>} action={aiEngine ? <Badge tone={aiEngine.includes('local') ? 'warn' : 'accent'}>{aiEngine}</Badge> : undefined}>
             {aiResult ? (

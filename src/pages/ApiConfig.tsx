@@ -56,7 +56,7 @@ export default function ApiConfig() {
     const data = db.exportAll();
     download(`ish-backup-${new Date().toISOString().slice(0, 10)}.json`, data);
     db.log('data.export', 'Exported a local backup');
-    toast('Backup downloaded. API keys are not included.');
+    toast('Backup downloaded. API keys live in .env and are not included.');
   };
 
   const onImport = async (file: File) => {
@@ -137,7 +137,7 @@ export default function ApiConfig() {
           </div>
           <div className="mt-3 space-y-2 text-sm">
             <div className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-good" /><span><b className="text-ink">Use the URL trigger instead.</b> A Shortcut or Personal Automation opens the URL, and the app runs the workflow in the browser.</span></div>
-            <div className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-good" /><span><b className="text-ink">Use an AI provider directly.</b> Keys are stored in this browser and sent only to the provider you choose.</span></div>
+            <div className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-good" /><span><b className="text-ink">Use an AI provider directly.</b> Keys come from the project .env file and are sent only to the provider you choose.</span></div>
             <div className="flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" /><span><b className="text-ink">Need real webhooks?</b> You would need a separate backend or automation service (n8n, a serverless function) outside this app. That is intentionally out of scope here.</span></div>
           </div>
         </Panel>
@@ -156,13 +156,13 @@ export default function ApiConfig() {
               <li key={p.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 truncate font-medium">{p.name}{p.isDefault && <Badge tone="accent">default</Badge>}</div>
-                  <div className="truncate text-[11px] text-mute">{p.hasKey ? `key ••••${p.keyLast4}` : 'no key'} · {p.model || 'no model'} · tested {timeAgo(p.lastTestedAt)}</div>
+                  <div className="truncate text-[11px] text-mute">{p.hasKey ? 'key via .env' : 'no key in .env'} · {p.model || 'no model'} · tested {timeAgo(p.lastTestedAt)}</div>
                 </div>
                 <Badge tone={p.status === 'connected' ? 'good' : p.status === 'error' ? 'bad' : 'mute'}>{p.status}</Badge>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-mute">Keys are never exported and never sent to this app's origin. Some providers block browser (CORS) calls; use the Custom API entry with your own proxy if needed.</p>
+          <p className="mt-2 text-xs text-mute">Keys are read from the project .env file (VITE_…_API_KEY, see .env.example) when the app starts/builds; they are not stored in this browser and are never exported. Some providers block browser (CORS) calls; use the Custom API entry with your own proxy if needed.</p>
         </Panel>
 
         <Panel title={<span className="flex items-center gap-2"><Database size={15} />Backup & storage</span>} action={<Badge tone="info">{bytesLabel(storage.bytes)}</Badge>}>

@@ -227,7 +227,7 @@ function providerDoc(id: string) {
   const data = db.data;
   const entry = PROVIDER_CATALOG.find((p) => p.id === id);
   if (!entry) fail(404, 'Provider not found');
-  if (!data.providers[id]) data.providers[id] = defaultProviderDoc(entry);
+  if (!data.providers[id]) data.providers[id] = defaultProviderDoc(entry!);
   return { entry: entry!, doc: data.providers[id] };
 }
 
@@ -497,7 +497,7 @@ async function handle(method: string, url: string, body: any): Promise<any> {
     let reply: string;
     let meta: any = {};
     if (!runtime) {
-      reply = 'No AI provider is connected yet, so I cannot answer with a model. Open **AI Integrations**, add an API key for a provider, press *Test connection* and set it as default. Your message was saved.';
+      reply = 'No AI provider is connected yet, so I cannot answer with a model. Set a provider API key in the project **.env** file (see **AI Integrations** / .env.example), restart the app, press *Test connection* and set it as default. Your message was saved.';
       meta = { offline: true };
     } else {
       try {
@@ -552,12 +552,9 @@ async function handle(method: string, url: string, body: any): Promise<any> {
       if (b && !/^https?:\/\//i.test(b)) fail(400, 'Base URL must start with http:// or https://');
       patch.baseUrl = b.replace(/\/+$/, '');
     }
-    if (body?.clearKey) Object.assign(patch, { apiKey: '', keyLast4: '' });
-    if (typeof body?.apiKey === 'string' && body.apiKey.trim()) {
-      const k = body.apiKey.trim().slice(0, 500);
-      Object.assign(patch, { apiKey: k, keyLast4: k.slice(-4) });
-    }
-    if (body?.apiKey || body?.clearKey || body?.model !== undefined || body?.baseUrl !== undefined) {
+    // Phase 2: API keys are read from .env only. Any apiKey/clearKey field in
+    // the request body is deliberately ignored and never stored.
+    if (body?.model !== undefined || body?.baseUrl !== undefined) {
       Object.assign(patch, { status: 'untested', lastError: '' });
     }
     const data2 = db.data;

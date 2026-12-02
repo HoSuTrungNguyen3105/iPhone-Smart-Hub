@@ -86,7 +86,7 @@ export default function Login() {
         )}
 
         <p className="mt-5 border-t border-line/60 pt-3 text-center text-[11px] text-mute">
-          AI providers are called directly from this browser with keys you add yourself. No key is sent to any iPhone Smart Hub server (there is none).
+          AI providers are called directly from this browser with keys from the project .env file. No key is sent to any iPhone Smart Hub server (there is none).
         </p>
       </form>
     </div>

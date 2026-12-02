@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useApp } from './context/app';
 import { Shell } from './components/layout/Shell';
@@ -30,7 +30,6 @@ export default function App() {
   if (!user) return <Login />;
   return (
     <BrowserRouter>
-      <Suspense fallback={<Loading />}>
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Dashboard />} />
@@ -54,7 +53,6 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
-      </Suspense>
     </BrowserRouter>
   );
 }

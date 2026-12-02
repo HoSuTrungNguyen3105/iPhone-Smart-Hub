@@ -14,10 +14,36 @@ export interface ProviderCatalogEntry {
 }
 
 /**
- * Client-only build: the browser talks to the provider directly, so the key
- * lives in this browser's localStorage. Nothing is sent anywhere else.
+ * Client-only build: the browser talks to the provider directly.
+ * Phase 2: API keys are NOT entered in the UI and are NOT stored in
+ * localStorage. Each key is read at build/dev-start time from the project's
+ * .env file (see .env.example) via import.meta.env, e.g. VITE_OPENAI_API_KEY.
+ * Note: Vite embeds VITE_* values in the built bundle, so only use keys you
+ * are comfortable shipping to your own browser (personal/local use).
  * A custom OpenAI-compatible proxy can be used when a vendor blocks CORS.
  */
+
+/** Provider id -> .env variable that carries its API key. */
+export const PROVIDER_ENV_VARS: Record<string, string> = {
+  openai: 'VITE_OPENAI_API_KEY',
+  anthropic: 'VITE_ANTHROPIC_API_KEY',
+  gemini: 'VITE_GEMINI_API_KEY',
+  deepseek: 'VITE_DEEPSEEK_API_KEY',
+  groq: 'VITE_GROQ_API_KEY',
+  custom: 'VITE_CUSTOM_API_KEY',
+};
+
+export function envVarName(providerId: string): string {
+  return PROVIDER_ENV_VARS[providerId] || '';
+}
+
+/** The provider's API key from .env (import.meta.env), or '' when not set. */
+export function envApiKey(providerId: string): string {
+  const name = envVarName(providerId);
+  if (!name) return '';
+  const v = import.meta.env[name] as string | undefined;
+  return typeof v === 'string' ? v.trim() : '';
+}
 export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
   {
     id: 'openai',
@@ -79,8 +105,6 @@ export function defaultProviderDoc(p: ProviderCatalogEntry, at = new Date().toIS
     enabled: false,
     model: p.model,
     baseUrl: p.baseUrl,
-    apiKey: '',
-    keyLast4: '',
     status: 'untested',
     lastTestedAt: null,
     lastError: '',
@@ -105,7 +129,8 @@ export function runtimeFromDoc(entry: ProviderCatalogEntry, doc: ProviderDoc | u
     kind: entry.kind,
     baseUrl: (doc?.baseUrl || entry.baseUrl || '').replace(/\/+$/, ''),
     model: doc?.model || entry.model,
-    apiKey: doc?.apiKey || '',
+    // Keys come only from .env. Any apiKey left in an old stored doc is ignored.
+    apiKey: envApiKey(entry.id),
   };
 }
 

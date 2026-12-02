@@ -130,8 +130,8 @@ export interface Provider {
   baseUrl: string;
   suggestions: string[];
   hasKey: boolean;
-  keySource: 'env' | 'stored' | 'none';
-  keyLast4: string;
+  keySource: 'env' | 'none';
+  envVar: string;
   status: 'untested' | 'connected' | 'error';
   lastTestedAt: string | null;
   lastError: string;
@@ -197,8 +197,6 @@ export interface ProviderDoc {
   enabled: boolean;
   model: string;
   baseUrl: string;
-  apiKey: string;
-  keyLast4: string;
   status: 'untested' | 'connected' | 'error';
   lastTestedAt: string | null;
   lastError: string;

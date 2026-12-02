@@ -112,7 +112,7 @@ export async function runWorkflow(wf: Workflow, opts: RunOptions): Promise<Execu
     if (rule) {
       db.update('triggers', rule.id, {
         lastRunAt: ex.startedAt,
-        lastStatus: ex.status,
+        lastStatus: ex.status === 'running' ? null : ex.status,
         lastError: ex.error,
         runCount: (rule.runCount || 0) + 1,
         updatedAt: new Date().toISOString(),

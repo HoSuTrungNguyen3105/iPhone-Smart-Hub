@@ -13,9 +13,9 @@ export default function ComingSoon() {
       <Panel>
         <div className="mx-auto flex max-w-lg flex-col items-center gap-3 py-8 text-center">
           <Hourglass className="text-mute" />
-          <Badge tone="warn">Not integrated yet · Phase 2</Badge>
+          <Badge tone="warn">Not integrated yet</Badge>
           <p className="text-sm text-mute">{item?.blurb ?? 'This page does not exist.'}</p>
-          <p className="text-xs text-mute">Phase 1 intentionally ships only the 8 core modules. Nothing on this page is fake or simulated.</p>
+          <p className="text-xs text-mute">This route has no page yet. Nothing on this page is fake or simulated.</p>
           <Link to="/" className="btn mt-2">Back to Dashboard</Link>
         </div>
       </Panel>
