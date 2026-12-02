@@ -1,0 +1,142 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme='dark'] {
+  --bg: 10 11 13;
+  --panel: 17 19 22;
+  --raised: 25 28 32;
+  --line: 38 42 48;
+  --ink: 236 238 241;
+  --mute: 139 146 156;
+  --accent: 45 212 191;
+  --accent-ink: 4 30 27;
+  --good: 74 222 128;
+  --warn: 251 191 36;
+  --bad: 248 113 113;
+  --info: 96 165 250;
+  color-scheme: dark;
+}
+[data-theme='light'] {
+  --bg: 244 246 248;
+  --panel: 255 255 255;
+  --raised: 240 242 245;
+  --line: 223 227 233;
+  --ink: 17 24 39;
+  --mute: 98 108 124;
+  --accent: 13 148 136;
+  --accent-ink: 255 255 255;
+  --good: 22 163 74;
+  --warn: 202 110 6;
+  --bad: 220 38 38;
+  --info: 37 99 235;
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-bg font-sans text-ink antialiased;
+  background-image: radial-gradient(900px 420px at 8% -8%, rgb(var(--accent) / 0.07), transparent 60%),
+    radial-gradient(700px 380px at 100% 0%, rgb(var(--info) / 0.05), transparent 60%);
+  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line)) transparent;
+}
+::selection {
+  background: rgb(var(--accent) / 0.3);
+}
+
+/* iOS: inputs >= 16px prevent Safari auto-zoom */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+@media (min-width: 768px) {
+  input,
+  select,
+  textarea {
+    font-size: 14px;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply border border-line/80 bg-panel/70 backdrop-blur-xl;
+  }
+  .field {
+    @apply w-full rounded-md border border-line bg-raised/60 px-3 py-2 text-ink placeholder:text-mute/70 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/20 disabled:opacity-50;
+  }
+  .label {
+    @apply mb-1 block text-[11px] font-medium uppercase tracking-wider text-mute;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-raised px-3 py-2 text-sm font-medium text-ink transition hover:border-mute/50 hover:bg-line/40 active:scale-[.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-transparent bg-accent text-accent-ink hover:bg-accent/90 hover:border-transparent;
+  }
+  .btn-danger {
+    @apply border-bad/30 bg-bad/10 text-bad hover:border-bad/50 hover:bg-bad/15;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent hover:bg-line/50;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1.5 text-xs;
+  }
+  .th {
+    @apply px-4 py-2.5 text-left text-[11px] font-medium uppercase tracking-wider text-mute;
+  }
+  .td {
+    @apply px-4 py-3 align-middle;
+  }
+  .kbd {
+    @apply rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-[10px] text-mute;
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ------------------------- React Flow theming ------------------------- */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: rgb(var(--mute) / 0.7);
+  --xy-edge-stroke-selected: rgb(var(--accent));
+  --xy-handle-background-color: rgb(var(--accent));
+  --xy-handle-border-color: rgb(var(--bg));
+  --xy-controls-button-background-color: rgb(var(--raised));
+  --xy-controls-button-background-color-hover: rgb(var(--line));
+  --xy-controls-button-color: rgb(var(--ink));
+  --xy-controls-button-border-color: rgb(var(--line));
+  --xy-minimap-background-color: rgb(var(--panel));
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__attribution {
+  opacity: 0.4;
+}
+.react-flow__edge-textbg {
+  fill: rgb(var(--panel));
+}
+.react-flow__edge-text {
+  fill: rgb(var(--mute));
+  font-size: 10px;
+}
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+}
