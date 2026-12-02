@@ -1,9 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Activity as ActivityIcon, ArrowDownRight, ArrowUpRight, Bot, CheckCheck, MessageSquare, Plus, Smartphone, Sparkles, Star, TrendingUp, Wand2, Workflow as WorkflowIcon, Wifi, Download, Globe, Lock } from 'lucide-react';
+import { Activity as ActivityIcon, ArrowDownRight, ArrowUpRight, Bot, CheckCheck, ClipboardList, MessageSquare, Plus, Smartphone, Sparkles, Star, StickyNote, TrendingUp, Wand2, Workflow as WorkflowIcon, Wifi, Download, Globe, Lock, LayoutGrid } from 'lucide-react';
 import { useFetch, useChartColors } from '../lib/hooks';
 import type { Dashboard as D, StatBlock } from '../lib/types';
 import { Badge, DemoTag, Empty, ErrorBox, Loading, PageHeader, Panel, Sparkline, StatusBadge } from '../components/ui';
+import { WidgetBoard } from '../components/widgets/WidgetBoard';
 import { fmtDay, timeAgo } from '../lib/utils';
 import { useApp } from '../context/app';
 
@@ -42,7 +43,7 @@ function DeviceStatus() {
           <li key={k} className="flex items-center justify-between gap-3"><span className="text-mute">{k}</span><span className={t === 'good' ? 'text-good' : t === 'warn' ? 'text-warn' : ''}>{v}</span></li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-mute">A website cannot see your iPhone's battery, Wi-Fi or apps. The real link to the phone is an Apple Shortcut calling the webhook (see README &gt; Connect your iPhone). Dedicated Device Connection tools arrive in Phase 2.</p>
+      <p className="mt-3 text-xs text-mute">A website cannot see your iPhone's battery, Wi-Fi or apps. The real link is a Shortcut or Personal Automation that opens this app's trigger URL. <Link to="/device" className="text-accent hover:underline">Open Device Connection</Link> for the exact steps.</p>
     </Panel>
   );
 }
@@ -74,8 +75,16 @@ export default function Dashboard() {
         <Stat label="Total Shortcuts" icon={<Smartphone size={13} />} s={stats.shortcuts} sub="saved in this app" color={c.info} />
         <Stat label="Active Workflows" icon={<WorkflowIcon size={13} />} s={stats.workflows} sub={`of ${stats.workflows.total} total`} color={c.accent} />
         <Stat label="AI Requests" icon={<Sparkles size={13} />} s={stats.aiRequests} sub="last 30 days" color={c.accent} />
-        <Stat label="Tasks Completed" icon={<CheckCheck size={13} />} s={stats.tasksCompleted} sub="successful automation runs, 30d" color={c.good} />
+        <Stat label="Tasks Completed" icon={<CheckCheck size={13} />} s={stats.tasksCompleted} sub="completed in Notes & Tasks, 30d" color={c.good} />
       </section>
+
+      <div className="mb-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><LayoutGrid size={15} className="text-accent" />My widget board</h2>
+          <Link to="/widgets" className="text-xs text-accent hover:underline">Customize widgets</Link>
+        </div>
+        <WidgetBoard />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel className="lg:col-span-2" title={<span className="flex items-center gap-2"><TrendingUp size={15} className="text-accent" />Activity, last 14 days</span>}
@@ -90,6 +99,7 @@ export default function Dashboard() {
                 <Bar dataKey="execSuccess" name="Runs ok" stackId="a" fill={c.good} radius={[0, 0, 0, 0]} />
                 <Bar dataKey="execFailed" name="Runs failed" stackId="a" fill={c.bad} radius={[3, 3, 0, 0]} />
                 <Line dataKey="aiRequests" name="AI requests" stroke={c.accent} strokeWidth={2} dot={false} type="monotone" />
+                <Line dataKey="tasksCompleted" name="Tasks done" stroke={c.info} strokeWidth={2} dot={false} type="monotone" />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -97,6 +107,7 @@ export default function Dashboard() {
             <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm" style={{ background: c.good }} />Runs ok</span>
             <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm" style={{ background: c.bad }} />Runs failed</span>
             <span className="flex items-center gap-1.5"><i className="h-0.5 w-3" style={{ background: c.accent }} />AI requests</span>
+            <span className="flex items-center gap-1.5"><i className="h-0.5 w-3" style={{ background: c.info }} />Tasks done</span>
           </div>
         </Panel>
 
@@ -107,6 +118,8 @@ export default function Dashboard() {
               { i: <MessageSquare size={16} />, l: 'Ask the AI Assistant', s: 'Chat, then turn it into a workflow', to: '/assistant' },
               { i: <Smartphone size={16} />, l: 'Add a Shortcut', s: 'Launch it from here via URL scheme', to: '/shortcuts?new=1' },
               { i: <WorkflowIcon size={16} />, l: 'Open Workflow Studio', s: 'Build visually with nodes', to: '/workflows' },
+              { i: <ClipboardList size={16} />, l: 'Summarize clipboard text', s: 'Clipboard AI', to: '/clipboard' },
+              { i: <StickyNote size={16} />, l: 'Plan tasks for today', s: 'Notes & Tasks', to: '/notes' },
             ].map((a) => (
               <li key={a.to}><button onClick={() => nav(a.to)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-line/40"><span className="text-accent">{a.i}</span><span className="min-w-0"><span className="block truncate text-sm font-medium">{a.l}</span><span className="block truncate text-xs text-mute">{a.s}</span></span></button></li>
             ))}
@@ -184,10 +197,10 @@ export default function Dashboard() {
           <Panel className="mt-4 lg:col-span-2 lg:mt-0" title={<span className="flex items-center gap-2"><Wifi size={15} />What the web app can and cannot do on iOS</span>}>
             <div className="grid gap-2 text-sm sm:grid-cols-2">
               {[
-                [<Globe size={14} />, 'Web Supported', 'Dashboard, workflows, AI chat, demo runs, encryption (Web Crypto).', 'good'],
+                [<Globe size={14} />, 'Web Supported', 'Dashboard, notes, tasks, workflows, AI chat, demo runs, encryption (Web Crypto).', 'good'],
                 [<Smartphone size={14} />, 'Apple Shortcuts Required', 'Anything on the phone itself: Wi-Fi, Low Power Mode, battery triggers, notifications.', 'info'],
-                [<Download size={14} />, 'API Required', 'AI providers, Google Calendar, n8n. Needs keys / OAuth.', 'warn'],
-                [<Lock size={14} />, 'User Permission Required', 'Notifications, clipboard: iOS asks every time.', 'warn'],
+                [<Download size={14} />, 'API Required', 'AI providers, Google Calendar, external APIs. Keys/OAuth and CORS may apply.', 'warn'],
+                [<Lock size={14} />, 'User Permission Required', 'Notifications, clipboard, location: iOS asks every time.', 'warn'],
               ].map(([i, t, d, tone]) => (
                 <div key={t as string} className="rounded-lg border border-line bg-raised/40 p-3"><div className="mb-1 flex items-center gap-2"><Badge tone={tone as string}>{i}{t}</Badge></div><div className="text-xs text-mute">{d}</div></div>
               ))}

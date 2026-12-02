@@ -68,7 +68,7 @@ export default function Shortcuts() {
   return (
     <>
       <PageHeader title="My Shortcuts" crumbs={[{ label: 'Automation' }, { label: 'My Shortcuts' }]}
-        subtitle="A catalogue of your Apple Shortcuts. Launching opens the Shortcuts app on the iPhone; this app cannot see or install them."
+        subtitle="A catalogue of your Apple Shortcuts, stored in this browser. Launching opens the Shortcuts app on the iPhone; this app cannot see, install or remotely run them."
         actions={<>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
           <button className="btn" onClick={() => file.current?.click()}><Upload size={15} /><span className="hidden sm:inline">Import</span></button>
@@ -135,7 +135,7 @@ export default function Shortcuts() {
         footer={<><button className="btn" onClick={() => setLaunch(null)}>Close</button><a className="btn btn-primary" href={launch?.url}><ExternalLink size={15} /> Try to open</a></>}>
         <p className="text-sm text-mute">You are not on an iPhone, so the <code className="kbd">shortcuts://</code> link will not work here. Open this page in Safari on your iPhone and press Run, or copy the URL below into a Shortcut or Safari on the phone.</p>
         <input readOnly className="field mt-3 font-mono text-xs" value={launch?.url ?? ''} onFocus={(e) => e.target.select()} />
-        <p className="mt-2 text-xs text-mute">The launch was counted in the log, but the server cannot confirm iOS actually ran it.</p>
+        <p className="mt-2 text-xs text-mute">The launch was counted in this browser’s activity log. A website cannot confirm that iOS actually ran the Shortcut.</p>
       </Modal>
 
       <Confirm open={!!del} title="Delete shortcut?" message={<>“{del?.name}” will be removed from this catalogue. The Shortcut on your iPhone is not touched.</>} onCancel={() => setDel(null)}

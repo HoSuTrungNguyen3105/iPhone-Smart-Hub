@@ -213,11 +213,11 @@ function Inspector({ node, onPatch, onDelete, shortcuts }: { node: WFNode; onPat
         <Field label="Trigger kind">
           <select className="field" value={c.triggerKind || 'manual'} onChange={(e) => set('triggerKind', e.target.value)}>{TRIGGER_KINDS.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select>
         </Field>
-        {c.triggerKind === 'schedule' && <Field label="Schedule" hint="e.g. every day 07:00. A scheduler is not built in (see docs)."><input className="field" value={c.schedule || ''} onChange={(e) => set('schedule', e.target.value)} /></Field>}
+        {c.triggerKind === 'schedule' && <Field label="Schedule" hint="e.g. every day 07:00. Runs only while a dashboard tab is open; use a Shortcuts automation for unattended runs."><input className="field" value={c.schedule || ''} onChange={(e) => set('schedule', e.target.value)} /></Field>}
         {c.triggerKind === 'device-event' && <Field label="iOS event" hint="Configured in the Shortcuts app > Automation (e.g. Battery Level)."><input className="field" value={c.event || ''} onChange={(e) => set('event', e.target.value)} /></Field>}
       </>)}
       {node.type === 'condition' && (<>
-        <Field label="Expression" hint="Documentation only in Phase 1; it is not evaluated."><input className="field" value={c.expression || ''} onChange={(e) => set('expression', e.target.value)} /></Field>
+        <Field label="Expression" hint="Documentation only; test runs use the demo outcome below."><input className="field" value={c.expression || ''} onChange={(e) => set('expression', e.target.value)} /></Field>
         <Field label="Demo outcome" hint="Which branch the demo run follows."><select className="field" value={c.demoOutcome || 'true'} onChange={(e) => set('demoOutcome', e.target.value)}><option value="true">true</option><option value="false">false</option></select></Field>
       </>)}
       {node.type === 'ai' && <Field label="Prompt"><textarea className="field min-h-28" value={c.prompt || ''} onChange={(e) => set('prompt', e.target.value)} /></Field>}
@@ -228,7 +228,7 @@ function Inspector({ node, onPatch, onDelete, shortcuts }: { node: WFNode; onPat
       </>)}
       {node.type === 'http' && (<>
         <Field label="Method"><select className="field" value={c.method || 'GET'} onChange={(e) => set('method', e.target.value)}>{['GET', 'POST', 'PUT', 'DELETE'].map((m) => <option key={m}>{m}</option>)}</select></Field>
-        <Field label="URL" hint="Simulated in Phase 1 demo runs."><input className="field" value={c.url || ''} onChange={(e) => set('url', e.target.value)} placeholder="https://…" /></Field>
+        <Field label="URL" hint="Simulated unless Live HTTP nodes is enabled; CORS may block the request."><input className="field" value={c.url || ''} onChange={(e) => set('url', e.target.value)} placeholder="https://…" /></Field>
         <Field label="Body"><textarea className="field min-h-20 font-mono text-xs" value={c.body || ''} onChange={(e) => set('body', e.target.value)} /></Field>
       </>)}
       {node.type === 'web' && <Field label="URL"><input className="field" value={c.url || ''} onChange={(e) => set('url', e.target.value)} placeholder="https://…" /></Field>}

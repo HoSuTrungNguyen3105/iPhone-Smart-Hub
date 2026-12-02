@@ -34,7 +34,8 @@ export function Workbench({ initial, workflowId, analysis: initialAnalysis, orig
   const [tab, setTab] = useState<Tab>('canvas');
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
-  const [liveAI, setLiveAI] = useState(false);
+  const [liveAI, setLiveAI] = useState(!!settings?.liveAIInDemo);
+  const [liveHttp, setLiveHttp] = useState(!!settings?.liveHttpInRuns);
   const [result, setResult] = useState<Execution | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | undefined>(initialAnalysis);
   const [shortcuts, setShortcuts] = useState<Shortcut[]>([]);
@@ -80,7 +81,7 @@ export function Workbench({ initial, workflowId, analysis: initialAnalysis, orig
     setRunning(true);
     try {
       // Run the current (possibly unsaved) graph so the test always matches what is on screen
-      const ex = await api.post<Execution>('/workflows/draft/run', { workflow: body(), liveAI, workflowId: savedId });
+      const ex = await api.post<Execution>('/workflows/draft/run', { workflow: body(), liveAI, liveHttp, workflowId: savedId });
       setResult(ex);
       setTab('result');
       if (ex.status === 'failed') toast('Test run failed: ' + ex.error, 'err');
@@ -109,11 +110,12 @@ export function Workbench({ initial, workflowId, analysis: initialAnalysis, orig
           {originLabel && <Badge tone="accent">{originLabel}</Badge>}
           {dirty ? <Badge tone="warn">Unsaved changes</Badge> : savedId && <Badge tone="good">Saved</Badge>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {settings && (
-              <label className="flex items-center gap-2 text-xs text-mute" title="Calls your default AI provider for AI nodes. Everything else stays simulated.">
-                <input type="checkbox" checked={liveAI} onChange={(e) => setLiveAI(e.target.checked)} /> Live AI nodes
-              </label>
-            )}
+            <label className="flex items-center gap-2 text-xs text-mute" title="Calls your default AI provider for AI nodes. Other nodes stay simulated.">
+              <input type="checkbox" checked={liveAI} onChange={(e) => setLiveAI(e.target.checked)} /> Live AI nodes
+            </label>
+            <label className="flex items-center gap-2 text-xs text-mute" title="Performs a real browser fetch for HTTP nodes. CORS may block the endpoint.">
+              <input type="checkbox" checked={liveHttp} onChange={(e) => setLiveHttp(e.target.checked)} /> Live HTTP nodes
+            </label>
             <button className="btn" onClick={run} disabled={running || nodes.length === 0}>{running ? <Spinner /> : <Play size={15} />} Test workflow</button>
             <button className="btn btn-primary" onClick={save} disabled={saving || nodes.length === 0}>{saving ? <Spinner /> : <Save size={15} />} {savedId ? 'Save changes' : 'Save workflow'}</button>
             {showOpenInStudio && savedId && <button className="btn" onClick={() => nav(`/workflows/${savedId}`)}><ExternalLink size={15} /> Open in Studio</button>}
@@ -154,7 +156,7 @@ export function Workbench({ initial, workflowId, analysis: initialAnalysis, orig
       {tab === 'deploy' && <div className="glass rounded-xl p-4">{analysis ? <AnalysisPanel analysis={analysis} /> : <div className="flex items-center gap-2 text-sm text-mute"><Spinner /> Analyzing…</div>}</div>}
       {tab === 'result' && (
         <div className="glass rounded-xl p-4">
-          {result ? <ExecutionView ex={result} /> : <Empty title="No test run yet">Press <b>Test workflow</b>. Phase 1 runs are demo runs: they show what each step would do without touching your phone or any external service.</Empty>}
+          {result ? <ExecutionView ex={result} /> : <Empty title="No test run yet">Press <b>Test workflow</b>. Steps are simulated locally unless you enable <b>Live AI nodes</b> or <b>Live HTTP nodes</b> above.</Empty>}
         </div>
       )}
     </div>

@@ -143,16 +143,19 @@ export interface Settings {
   timezone: string;
   defaultProvider: string;
   liveAIInDemo: boolean;
+  liveHttpInRuns: boolean;
+  browserNotifications: boolean;
   displayName: string;
 }
 
 export interface Meta {
-  storage: 'file' | 'mongodb';
+  storage: 'browser';
   nodeTypes: NodeType[];
   supportLabels: Record<SupportLevel, string>;
   demo: Record<string, number>;
   hasDemo: boolean;
   publicUrl: string;
+  mode: 'client-only';
 }
 
 export interface DayPoint {
@@ -161,13 +164,14 @@ export interface DayPoint {
   execSuccess: number;
   execFailed: number;
   shortcutRuns: number;
+  tasksCompleted: number;
 }
 export interface Analytics {
   range: number;
   timezone: string;
   days: DayPoint[];
   shortcutUsage: { name: string; count: number }[];
-  demo: { aiRequests: number; executions: number; shortcutRuns: number };
+  demo: { aiRequests: number; executions: number; shortcutRuns: number; tasksCompleted: number };
   hasDemo: boolean;
 }
 
@@ -178,6 +182,157 @@ export interface StatBlock {
   total?: number;
   spark?: number[];
 }
+export interface Usage {
+  id: string;
+  ts: string;
+  providerId: string;
+  kind: string;
+  ok: boolean;
+  source: Source;
+}
+
+export interface ProviderDoc {
+  id: string;
+  name: string;
+  enabled: boolean;
+  model: string;
+  baseUrl: string;
+  apiKey: string;
+  keyLast4: string;
+  status: 'untested' | 'connected' | 'error';
+  lastTestedAt: string | null;
+  lastError: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ------------------------------ Phase 2 ------------------------------ */
+
+export type TriggerKind = 'manual' | 'schedule' | 'shortcut' | 'webhook' | 'device-event';
+export type ScheduleType = 'daily' | 'interval' | 'once';
+
+export interface TriggerSchedule {
+  type: ScheduleType;
+  time: string;        // HH:MM for daily
+  everyMinutes: number; // for interval
+  at: string;          // ISO datetime for once
+}
+
+export interface TriggerRule {
+  id: string;
+  name: string;
+  workflowId: string;
+  kind: TriggerKind;
+  enabled: boolean;
+  schedule: TriggerSchedule;
+  event: string;
+  lastRunAt: string | null;
+  lastStatus: 'success' | 'failed' | null;
+  lastError: string;
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+  source: Source;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  body: string;
+  tags: string[];
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+  source: Source;
+}
+
+export type TaskPriority = 'low' | 'medium' | 'high';
+export type TaskStatus = 'todo' | 'doing' | 'done';
+
+export interface Task {
+  id: string;
+  title: string;
+  notes: string;
+  category: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  source: Source;
+}
+
+export type WidgetType =
+  | 'clock' | 'weather' | 'tasks' | 'calendar' | 'assistant'
+  | 'shortcuts' | 'activity' | 'notes' | 'quick' | 'chart' | 'workflows' | 'device';
+export type WidgetSize = 'sm' | 'md' | 'lg';
+
+export interface WidgetConfig {
+  id: string;
+  type: WidgetType;
+  size: WidgetSize;
+  visible: boolean;
+  order: number;
+}
+
+export interface ClipboardEntry {
+  id: string;
+  action: string;
+  input: string;
+  output: string;
+  engine: string;
+  createdAt: string;
+}
+
+export interface VaultPayload {
+  ciphertext: string;
+  iv: string;
+  salt: string;
+  iterations: number;
+  version: 1;
+}
+
+export interface VaultEntry {
+  id: string;
+  /** Encrypted JSON: { title, body } */
+  payload: VaultPayload;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VaultCheck {
+  payload: VaultPayload;
+  createdAt: string;
+}
+
+export interface DeviceProfile {
+  name: string;
+  lastConnectedAt: string | null;
+  notes: string;
+}
+
+export interface LocalProfile {
+  email: string;
+  passcodeHash: string;
+  passcodeSalt: string;
+  createdAt: string;
+}
+
+export interface LocalMeta {
+  seeded: boolean;
+  createdAt: string;
+  runToken: string;
+  schedulerStartedAt: string | null;
+}
+
+export interface AiCompleteResult {
+  text: string;
+  provider: string;
+  model: string;
+  usedAI: boolean;
+}
+
 export interface Dashboard {
   stats: { shortcuts: StatBlock; workflows: StatBlock; aiRequests: StatBlock; tasksCompleted: StatBlock };
   recentActivities: Activity[];

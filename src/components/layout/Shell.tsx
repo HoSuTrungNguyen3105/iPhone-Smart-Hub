@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu as MenuIcon, Plus, Search, Wand2, Smartphone, Workflow, X, CornerDownLeft, Moon, Sun } from 'lucide-react';
+import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu as MenuIcon, Plus, Search, Wand2, Smartphone, Workflow, X, CornerDownLeft, Moon, Sun, StickyNote, SlidersHorizontal, HardDrive } from 'lucide-react';
 import { NAV } from './nav';
 import { useApp } from '../../context/app';
 import { api } from '../../lib/api';
@@ -44,10 +44,9 @@ function Sidebar({ collapsed, onToggle, onNavigate, drawer }: { collapsed: boole
                     {isActive && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded bg-accent" />}
                     <i.icon size={17} className="shrink-0" />
                     {!c && <span className="flex-1 truncate">{i.label}</span>}
-                    {!c && i.phase2 && <span className="rounded border border-line px-1 text-[9px] font-semibold uppercase tracking-wider text-mute">P2</span>}
                     {c && (
                       <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-line bg-panel px-2 py-1 text-xs text-ink opacity-0 shadow-xl transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                        {i.label}{i.phase2 && ' (Phase 2)'}
+                        {i.label}
                       </span>
                     )}
                   </>
@@ -175,6 +174,8 @@ function QuickAction() {
     { icon: <Wand2 size={15} />, label: 'Generate workflow with AI', to: '/composer' },
     { icon: <Workflow size={15} />, label: 'New blank workflow', to: '/workflows/new' },
     { icon: <Smartphone size={15} />, label: 'New shortcut', to: '/shortcuts?new=1' },
+    { icon: <StickyNote size={15} />, label: 'New note or task', to: '/notes?new=1' },
+    { icon: <SlidersHorizontal size={15} />, label: 'Add a trigger rule', to: '/triggers?new=1' },
   ];
   return (
     <div className="relative" ref={ref}>
@@ -235,6 +236,7 @@ export function Shell() {
             <Search size={15} /><span className="flex-1 truncate text-left text-sm font-normal">Search…</span><span className="kbd hidden sm:inline">Ctrl K</span>
           </button>
           <div className="ml-auto flex items-center gap-1 lg:ml-0">
+            <Badge tone="info" className="hidden xl:inline-flex" title="All data is stored in this browser; there is no server."><HardDrive size={10} /> Local only</Badge>
             <button className="btn btn-ghost px-2" title="Toggle theme" aria-label="Toggle theme" onClick={() => saveSettings({ theme: dark ? 'light' : 'dark' })}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
             <Notifications />
             <QuickAction />

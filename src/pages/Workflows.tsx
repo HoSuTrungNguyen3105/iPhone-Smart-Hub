@@ -21,7 +21,7 @@ export function WorkflowList() {
   return (
     <>
       <PageHeader title="Workflow Studio" crumbs={[{ label: 'Automation' }, { label: 'Workflow Studio' }]}
-        subtitle="Build workflows visually with nodes. Test runs are demo runs."
+        subtitle="Build workflows visually with nodes. Test runs simulate each step locally; HTTP and AI nodes can go live when you enable them."
         actions={<><Link className="btn" to="/composer">Generate with AI</Link><Link className="btn btn-primary" to="/workflows/new"><Plus size={15} /> New workflow</Link></>} />
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line/70 p-3">

@@ -10,7 +10,9 @@ export function ExecutionView({ ex }: { ex: Execution }) {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {ex.status === 'success' ? <CheckCircle2 size={16} className="text-good" /> : <XCircle size={16} className="text-bad" />}
         <StatusBadge status={ex.status} />
-        <Badge tone="warn" title="Nothing external was executed except AI nodes when live AI is enabled">{ex.mode === 'demo' ? 'DEMO RUN' : 'DEMO + LIVE AI'}</Badge>
+        <Badge tone="warn" title="Only AI and HTTP nodes can touch the network, and only when live execution is enabled">
+          {ex.mode === 'demo' ? 'DEMO RUN' : ex.mode.includes('live-ai') && ex.mode.includes('live-http') ? 'DEMO + LIVE AI + HTTP' : ex.mode.includes('live-http') ? 'DEMO + LIVE HTTP' : 'DEMO + LIVE AI'}
+        </Badge>
         <span className="text-mute">{fmtDateTime(ex.startedAt)} · {fmtMs(ex.durationMs)} · trigger: {ex.trigger}</span>
       </div>
       {ex.result && <p className="text-sm text-mute">{ex.result}</p>}

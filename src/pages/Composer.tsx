@@ -23,7 +23,7 @@ export default function Composer() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<(GenerateResult & { rev: number }) | null>(null);
   const providers = useFetch<Provider[]>('/providers');
-  const usable = (providers.data ?? []).filter((p) => p.hasKey && (p.enabled || p.keySource === 'env'));
+  const usable = (providers.data ?? []).filter((p) => p.hasKey && p.enabled);
   const def = (providers.data ?? []).find((p) => p.isDefault && usable.includes(p));
 
   useEffect(() => { const p = params.get('prompt'); if (p) setPrompt(p); }, [params]);
@@ -46,7 +46,7 @@ export default function Composer() {
   return (
     <>
       <PageHeader title="AI Action Composer" crumbs={[{ label: 'AI Center' }, { label: 'AI Action Composer' }]}
-        subtitle="Describe what you want in plain language. The composer splits it into steps, checks what iOS actually allows, and gives you an editable workflow." />
+        subtitle="Describe what you want in plain language. The composer splits it into steps, checks what iOS actually allows, and gives you an editable workflow. Keys stay in this browser and calls go directly to the provider." />
 
       <section className="glass mb-5 rounded-xl p-4">
         <label className="label" htmlFor="prompt">Your request</label>
@@ -61,7 +61,7 @@ export default function Composer() {
             {usable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           {usable.length === 0 ? (
-            <Badge tone="warn"><AlertTriangle size={11} /> No AI provider: using the limited rule engine</Badge>
+            <Badge tone="warn"><AlertTriangle size={11} /> No AI provider: using the limited offline planner</Badge>
           ) : <Badge tone="accent"><Cpu size={11} /> {engine}</Badge>}
           <button className="btn btn-primary ml-auto" onClick={generate} disabled={busy || prompt.trim().length < 3}>{busy ? <Spinner /> : <Wand2 size={16} />} Generate workflow</button>
         </div>

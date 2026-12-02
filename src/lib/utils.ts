@@ -1,3 +1,23 @@
+export function uid(): string {
+  try {
+    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  } catch {
+    /* insecure context */
+  }
+  return `id_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function randomToken(bytes = 24): string {
+  const arr = new Uint8Array(bytes);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(arr);
+  else for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+  return [...arr].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 let TZ: string | undefined;
 export const setTimezone = (tz: string) => (TZ = tz || undefined);
 export const getTimezone = () => TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;

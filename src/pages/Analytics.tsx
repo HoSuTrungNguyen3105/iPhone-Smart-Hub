@@ -12,12 +12,12 @@ export default function Analytics() {
   const tip = { contentStyle: { background: c.panel, border: `1px solid ${c.line}`, borderRadius: 8, fontSize: 12, color: c.ink }, cursor: { fill: c.line, opacity: 0.25 } };
   const axis = { tick: { fill: c.mute, fontSize: 11 }, tickLine: false, axisLine: false } as const;
   const days = data?.days.map((d) => ({ ...d, day: fmtDay(d.date) })) ?? [];
-  const total = (k: 'aiRequests' | 'execSuccess' | 'execFailed' | 'shortcutRuns') => days.reduce((s, d) => s + d[k], 0);
+  const total = (k: 'aiRequests' | 'execSuccess' | 'execFailed' | 'shortcutRuns' | 'tasksCompleted') => days.reduce((s, d) => s + d[k], 0);
 
   return (
     <>
       <PageHeader title="Analytics" crumbs={[{ label: 'Overview' }, { label: 'Analytics' }]}
-        subtitle={data && <>Time zone: {data.timezone}{data.hasDemo && <span className="ml-2 inline-flex items-center gap-1.5"><DemoTag /> includes sample data ({data.demo.aiRequests} AI requests, {data.demo.executions} runs, {data.demo.shortcutRuns} shortcut launches)</span>}</>}
+        subtitle={data && <>Time zone: {data.timezone}{data.hasDemo && <span className="ml-2 inline-flex items-center gap-1.5"><DemoTag /> includes sample data ({data.demo.aiRequests} AI requests, {data.demo.executions} runs, {data.demo.shortcutRuns} shortcut launches, {data.demo.tasksCompleted} tasks)</span>}</>}
         actions={<Segmented value={range} onChange={setRange} items={[{ id: 7, label: '7 days' }, { id: 30, label: '30 days' }, { id: 90, label: '90 days' }]} />} />
       {loading && !data ? <Loading /> : error || !data ? <ErrorBox message={error || 'No data'} onRetry={reload} /> : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -42,13 +42,13 @@ export default function Analytics() {
               </BarChart></ResponsiveContainer></div>
             )}
           </Panel>
-          <Panel title="Task completion (successful automation runs)" action={<span className="font-mono text-sm text-mute">{total('execSuccess')} completed</span>}>
+          <Panel title="Tasks completed (Notes & Tasks)" action={<span className="font-mono text-sm text-mute">{total('tasksCompleted')} completed</span>}>
             <div className="h-60"><ResponsiveContainer width="100%" height="100%"><AreaChart data={days} margin={{ left: -18, right: 6, top: 6 }}>
               <defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={c.good} stopOpacity={0.3} /><stop offset="100%" stopColor={c.good} stopOpacity={0} /></linearGradient></defs>
               <CartesianGrid stroke={c.line} strokeDasharray="3 3" vertical={false} /><XAxis dataKey="day" {...axis} minTickGap={28} /><YAxis {...axis} allowDecimals={false} /><Tooltip {...tip} />
-              <Area dataKey="execSuccess" name="Completed" stroke={c.good} strokeWidth={2} fill="url(#gb)" type="monotone" />
+              <Area dataKey="tasksCompleted" name="Tasks completed" stroke={c.good} strokeWidth={2} fill="url(#gb)" type="monotone" />
             </AreaChart></ResponsiveContainer></div>
-            <p className="mt-2 text-xs text-mute">Notes &amp; Tasks arrives in Phase 2. Until then a "task" means a successful automation run.</p>
+            <p className="mt-2 text-xs text-mute">Counts tasks marked done in Notes &amp; Tasks, using the completion timestamp. Workflow runs are counted separately above.</p>
           </Panel>
         </div>
       )}

@@ -5,8 +5,6 @@ import { Shell } from './components/layout/Shell';
 import { Loading } from './components/ui';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
-import ComingSoon from './pages/ComingSoon';
-import { NAV } from './components/layout/nav';
 
 const Analytics = lazy(() => import('./pages/Analytics'));
 const ActivityLogs = lazy(() => import('./pages/ActivityLogs'));
@@ -16,14 +14,20 @@ const Integrations = lazy(() => import('./pages/Integrations'));
 const Shortcuts = lazy(() => import('./pages/Shortcuts'));
 const History = lazy(() => import('./pages/History'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Triggers = lazy(() => import('./pages/Triggers'));
+const Clipboard = lazy(() => import('./pages/Clipboard'));
+const Vault = lazy(() => import('./pages/Vault'));
+const Notes = lazy(() => import('./pages/Notes'));
+const Widgets = lazy(() => import('./pages/Widgets'));
+const Device = lazy(() => import('./pages/Device'));
+const ApiConfig = lazy(() => import('./pages/ApiConfig'));
 const WorkflowList = lazy(() => import('./pages/Workflows').then((m) => ({ default: m.WorkflowList })));
 const WorkflowEdit = lazy(() => import('./pages/Workflows').then((m) => ({ default: m.WorkflowEdit })));
 
 export default function App() {
   const { user, booting } = useApp();
-  if (booting) return <Loading />;
+  if (booting) return <Loading label="Opening your local workspace…" />;
   if (!user) return <Login />;
-  const phase2 = NAV.flatMap((g) => g.items).filter((i) => i.phase2);
   return (
     <BrowserRouter>
       <Suspense fallback={<Loading />}>
@@ -39,8 +43,14 @@ export default function App() {
             <Route path="workflows" element={<WorkflowList />} />
             <Route path="workflows/:id" element={<WorkflowEdit />} />
             <Route path="history" element={<History />} />
+            <Route path="triggers" element={<Triggers />} />
+            <Route path="clipboard" element={<Clipboard />} />
+            <Route path="vault" element={<Vault />} />
+            <Route path="notes" element={<Notes />} />
+            <Route path="widgets" element={<Widgets />} />
+            <Route path="device" element={<Device />} />
+            <Route path="api-config" element={<ApiConfig />} />
             <Route path="settings" element={<Settings />} />
-            {phase2.map((i) => <Route key={i.to} path={i.to.slice(1)} element={<ComingSoon />} />)}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

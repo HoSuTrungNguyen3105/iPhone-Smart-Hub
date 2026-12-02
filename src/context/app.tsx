@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, setUnauthorizedHandler } from '../lib/api';
+import { createProfile, db, hasPasscode, isUnlocked, setUnlocked, verifyPasscode } from '../lib/db';
 import type { Meta, Settings } from '../lib/types';
 import { setTimezone } from '../lib/utils';
+import { checkUrlTrigger, startScheduler } from '../lib/scheduler';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 type ToastKind = 'ok' | 'err' | 'info';
@@ -13,6 +15,9 @@ interface Ctx {
   meta: Meta | null;
   settings: Settings | null;
   login: (email: string, password: string) => Promise<void>;
+  setupWorkspace: (displayName: string, passcode: string, email?: string) => Promise<void>;
+  unlock: (passcode: string) => Promise<void>;
+  enterWithoutPasscode: () => Promise<void>;
   logout: () => Promise<void>;
   refreshMeta: () => Promise<void>;
   saveSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -34,11 +39,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const seq = useRef(0);
+  const urlTriggerChecked = useRef(false);
 
   const toast = useCallback((text: string, kind: ToastKind = 'ok') => {
     const id = ++seq.current;
     setToasts((t) => [...t.slice(-3), { id, kind, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'err' ? 6000 : 3200);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'err' ? 7000 : 3600);
   }, []);
 
   const loadSession = useCallback(async () => {
@@ -47,22 +53,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSettings(s);
     setTimezone(s.timezone);
     applyTheme(s.theme);
+    db.patchDevice({ lastConnectedAt: new Date().toISOString() });
   }, []);
+
+  const finishLogin = useCallback(async (email: string) => {
+    setUser({ email });
+    await loadSession();
+  }, [loadSession]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null));
     (async () => {
       try {
-        const me = await api.get<{ email: string }>('/auth/me');
-        setUser(me);
-        await loadSession();
-      } catch {
-        setUser(null);
+        const profile = db.profile;
+        if (profile && isUnlocked()) {
+          setUser({ email: profile.email });
+          await loadSession();
+        }
+      } catch (e: any) {
+        toast(e?.message || 'Could not open the local database', 'err');
       } finally {
         setBooting(false);
       }
     })();
-  }, [loadSession]);
+  }, [loadSession, toast]);
 
   useEffect(() => {
     if (settings?.theme !== 'system') return;
@@ -72,16 +86,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener('change', fn);
   }, [settings?.theme]);
 
+  // In-app scheduler (runs only while the dashboard is open) + URL trigger.
+  useEffect(() => {
+    if (!user) return;
+    const stop = startScheduler();
+    if (!urlTriggerChecked.current) {
+      urlTriggerChecked.current = true;
+      checkUrlTrigger()
+        .then((r) => {
+          if (r) toast(`Ran "${r.workflow.name}" from the trigger URL (${r.execution.status})`, r.execution.status === 'success' ? 'ok' : 'err');
+        })
+        .catch((e) => toast(e?.message || 'Trigger failed', 'err'));
+    }
+    return stop;
+  }, [user, toast]);
+
   const value = useMemo<Ctx>(
     () => ({
       user, booting, meta, settings, toast,
       login: async (email, password) => {
-        const me = await api.post<{ email: string }>('/auth/login', { email, password });
-        setUser(me);
-        await loadSession();
+        if (!db.profile) {
+          const profile = await createProfile(email || 'local@iphone-smart-hub', password);
+          await api.put('/settings', { displayName: email ? email.split('@')[0].slice(0, 40) : 'Admin' });
+          db.log('auth.setup', 'Created the local workspace');
+          await finishLogin(profile.email);
+          return;
+        }
+        if (!(await verifyPasscode(password))) throw new Error('Wrong passcode');
+        setUnlocked(true);
+        db.log('auth.login', 'Unlocked the local workspace');
+        await finishLogin(db.profile!.email);
+      },
+      setupWorkspace: async (displayName, passcode, email) => {
+        const profile = await createProfile(email || 'local@iphone-smart-hub', passcode);
+        await api.put('/settings', { displayName: displayName.trim() || 'Admin' });
+        db.log('auth.setup', 'Created the local workspace');
+        await finishLogin(profile.email);
+      },
+      unlock: async (passcode) => {
+        if (!(await verifyPasscode(passcode))) throw new Error('Wrong passcode');
+        setUnlocked(true);
+        db.log('auth.login', 'Unlocked the local workspace');
+        await finishLogin(db.profile!.email);
+      },
+      enterWithoutPasscode: async () => {
+        if (hasPasscode()) throw new Error('This workspace has a passcode');
+        setUnlocked(true);
+        await finishLogin(db.profile?.email || 'local@iphone-smart-hub');
       },
       logout: async () => {
-        await api.post('/auth/logout').catch(() => {});
+        setUnlocked(false);
         setUser(null);
       },
       refreshMeta: async () => setMeta(await api.get<Meta>('/meta')),
@@ -92,7 +146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         applyTheme(next.theme);
       },
     }),
-    [user, booting, meta, settings, toast, loadSession],
+    [user, booting, meta, settings, toast, loadSession, finishLogin],
   );
 
   return (

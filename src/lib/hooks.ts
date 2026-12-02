@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { getVersion, subscribe } from './db';
 import { useApp } from '../context/app';
 
 export function useFetch<T>(url: string | null, deps: unknown[] = []) {
@@ -42,4 +43,21 @@ export function useDebounced<T>(value: T, ms = 250) {
   const [v, setV] = useState(value);
   useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
   return v;
+}
+
+/** Re-renders when the local database changes (any collection). */
+export function useDbVersion() {
+  const [v, setV] = useState(getVersion);
+  useEffect(() => subscribe(() => setV(getVersion())), []);
+  return v;
+}
+
+/** Ticking clock for widgets. */
+export function useNow(ms = 1000) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
 }

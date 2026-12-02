@@ -18,7 +18,7 @@ export default function HistoryPage() {
   const [open, setOpen] = useState<Execution | null>(null);
   return (
     <>
-      <PageHeader title="Automation History" crumbs={[{ label: 'Automation' }, { label: 'Automation History' }]} subtitle="Phase 1 runs are demo executions; nothing external is touched except optional live AI nodes." />
+      <PageHeader title="Automation History" crumbs={[{ label: 'Automation' }, { label: 'Automation History' }]} subtitle="Every test, trigger and scheduled run is stored in this browser. HTTP and AI nodes only touch the network when you enable live execution." />
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line/70 p-3">
           {[['', 'All'], ['success', 'Success'], ['failed', 'Failed'], ['running', 'Running']].map(([v, l]) => (

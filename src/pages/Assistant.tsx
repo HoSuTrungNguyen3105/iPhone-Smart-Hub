@@ -35,14 +35,23 @@ export default function Assistant() {
   const [del, setDel] = useState<ConversationSummary | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const cid = params.get('c');
+  const promptParam = params.get('prompt');
 
   useEffect(() => {
     if (!cid) { setConv(null); return; }
     api.get<Conversation>(`/conversations/${cid}`).then(setConv).catch(() => { setConv(null); setParams({}); });
   }, [cid, setParams]);
+  useEffect(() => {
+    if (!promptParam) return;
+    setText(promptParam);
+    const next = new URLSearchParams(params);
+    next.delete('prompt');
+    setParams(next, { replace: true });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promptParam]);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [conv?.messages.length, pending]);
 
-  const usable = (providers.data ?? []).filter((p) => p.hasKey && (p.enabled || p.keySource === 'env'));
+  const usable = (providers.data ?? []).filter((p) => p.hasKey && p.enabled);
   const send = async () => {
     const msg = text.trim();
     if (!msg || sending) return;
@@ -70,6 +79,7 @@ export default function Assistant() {
   return (
     <>
       <PageHeader title="AI Assistant" crumbs={[{ label: 'AI Center' }, { label: 'AI Assistant' }]}
+        subtitle="Chats are stored in this browser. Messages go directly to the provider you configured; there is no server proxy."
         actions={<button className="btn md:hidden" onClick={() => setListOpen((o) => !o)}><PanelLeft size={15} /> History</button>} />
       <div className="glass grid h-[calc(100dvh-13rem)] min-h-[420px] overflow-hidden rounded-xl md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className={cx('flex min-h-0 flex-col border-r border-line/70 md:flex', listOpen ? 'flex' : 'hidden')}>
@@ -100,7 +110,7 @@ export default function Assistant() {
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-5">
             {!conv && !pending && (
               <Empty icon={<Bot size={28} />} title="Ask anything about your iPhone automations">
-                Try: "How can I get a reminder when my battery drops under 20%?" The assistant knows what a web app can and cannot do on iOS.
+                Try: "How can I get a reminder when my battery drops under 20%?" The assistant knows what a web app can and cannot do on iOS. Device events must come from a Shortcuts Personal Automation that opens the trigger URL.
                 {usable.length === 0 && <div className="mt-3 text-warn">No AI provider is connected: replies will be a notice, not an AI answer. Add one in AI Integrations.</div>}
               </Empty>
             )}

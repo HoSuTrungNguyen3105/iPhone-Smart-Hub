@@ -4,9 +4,9 @@ import {
 import type { NodeType, SupportLevel, WFNode } from './types';
 
 export const SUPPORT: Record<SupportLevel, { label: string; short: string; tone: string; hint: string }> = {
-  web: { label: 'Web Supported', short: 'Web', tone: 'good', hint: 'Works in the browser / PWA or on the server.' },
+  web: { label: 'Web Supported', short: 'Web', tone: 'good', hint: 'Works in the browser / PWA.' },
   shortcuts: { label: 'Apple Shortcuts Required', short: 'Shortcuts', tone: 'info', hint: 'Must run through an Apple Shortcut on the iPhone.' },
-  api: { label: 'API Required', short: 'API', tone: 'warn', hint: 'Needs an external API / key / server job.' },
+  api: { label: 'API Required', short: 'API', tone: 'warn', hint: 'Needs an external API / key; the browser may be blocked by CORS.' },
   permission: { label: 'User Permission Required', short: 'Permission', tone: 'warn', hint: 'iOS asks the user to allow it.' },
   unsupported: { label: 'Unsupported', short: 'Unsupported', tone: 'bad', hint: 'Not possible from a web app on iOS.' },
 };
@@ -33,11 +33,12 @@ export const NODE_META: Record<NodeType, NodeMeta> = {
 
 export const TRIGGER_KINDS = [
   { v: 'manual', l: 'Manual (button in dashboard)' },
-  { v: 'schedule', l: 'Schedule (needs scheduler / n8n)' },
-  { v: 'shortcut', l: 'Shortcut calls the webhook' },
-  { v: 'webhook', l: 'Webhook / API call' },
+  { v: 'schedule', l: 'Schedule (runs while this tab is open)' },
+  { v: 'shortcut', l: 'Shortcut opens the trigger URL' },
+  { v: 'webhook', l: 'Webhook / API call (needs a backend)' },
   { v: 'device-event', l: 'iOS Personal Automation (battery, location…)' },
 ];
+export const TRIGGER_KIND_VALUES = TRIGGER_KINDS.map((t) => t.v);
 
 export function defaultConfig(type: NodeType): Record<string, any> {
   switch (type) {
@@ -55,12 +56,12 @@ export function defaultConfig(type: NodeType): Record<string, any> {
   }
 }
 
-/** Mirror of server/src/catalog.js classify(). The server is authoritative and re-classifies on save. */
+/** Client-side feasibility check. There is no server; this is the authoritative classifier. */
 export function classify(n: Pick<WFNode, 'type' | 'config'>): SupportLevel {
   const c = n.config || {};
   switch (n.type) {
     case 'trigger':
-      return ({ manual: 'web', schedule: 'api', shortcut: 'shortcuts', webhook: 'api', 'device-event': 'shortcuts' } as Record<string, SupportLevel>)[c.triggerKind] ?? 'web';
+      return ({ manual: 'web', schedule: 'web', shortcut: 'shortcuts', webhook: 'api', 'device-event': 'shortcuts' } as Record<string, SupportLevel>)[c.triggerKind] ?? 'web';
     case 'condition': case 'web': case 'data': case 'delay': return 'web';
     case 'ai': case 'http': return 'api';
     case 'shortcut': return 'shortcuts';
