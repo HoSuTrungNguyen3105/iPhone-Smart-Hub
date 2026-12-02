@@ -445,7 +445,7 @@ function ActionBlock({
   return (
     <div
       className={cx(
-        `relative group overflow-hidden ${rounded} border ${shadow} transition-all`,
+        `relative group ${rounded} border ${shadow} transition-all`,
         selected ? 'border-accent shadow-accent/20' : 'border-line bg-panel',
         dragOver ? 'border-accent/50 bg-accent/5' : '',
         !def ? 'opacity-50' : ''
@@ -514,7 +514,7 @@ function ActionBlock({
         {!showProps && !selected && firstConfigKey && configKeys.length === 1 && (
           <div className="pt-2">
             <input
-              className="w-full text-sm text-mute italic truncate"
+              className={cx('w-full', mobile ? 'text-base' : 'text-sm', mobile ? 'text-mute' : 'text-mute italic')}
               value={configValue[firstConfigKey] || ''}
               placeholder={def?.inputs?.[firstConfigKey]?.placeholder || 'Configure…'}
               onClick={(e) => { e.stopPropagation(); setShowProps(true); }}
@@ -524,7 +524,8 @@ function ActionBlock({
         )}
       </div>
 
-      <div className={cx('absolute bottom-0 left-0 right-0 border-t border-line/40 flex items-center justify-between', mobile ? 'px-4 py-2' : 'px-3 py-1.5')}>
+      {/* Bottom bar (normal flow so content never gets covered) */}
+      <div className={cx('border-t border-line/40 flex items-center justify-between', mobile ? 'px-4 py-2' : 'px-3 py-1.5')}>
         <span className={cx('text-mute', mobile ? 'text-[11px]' : 'text-[9px]')}>{def?.description || 'No description'}</span>
         <div className="flex gap-1">
           <button className={cx('btn btn-ghost', mobile ? 'btn-sm' : 'btn-xs')} onClick={(e) => { e.stopPropagation(); setShowProps((s) => !s); }}>{showProps ? 'Hide' : 'Config'}</button>
