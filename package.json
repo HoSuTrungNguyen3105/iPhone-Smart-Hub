@@ -1,0 +1,16 @@
+{
+  "name": "iphone-smart-hub",
+  "version": "1.0.0-phase1",
+  "private": true,
+  "description": "iPhone Smart Hub – Phase 1 MVP: dashboard, AI Action Composer, quản lý Shortcut, workflow library. Không cần build, không cần backend.",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "dev": "node scripts/serve.mjs --port 5173",
+    "test": "node --test tests/",
+    "zip": "node scripts/package.mjs"
+  },
+  "keywords": ["ios", "shortcuts", "pwa", "automation", "vanilla-js"],
+  "license": "MIT"
+}

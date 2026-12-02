@@ -1,0 +1,57 @@
+{
+  "id": "/",
+  "name": "iPhone Smart Hub – AI Personal OS",
+  "short_name": "Smart Hub",
+  "description": "Trung tâm quản lý Shortcut, workflow tự động hoá và AI Assistant cho iPhone.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "./index.html#/home",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "fullscreen",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "AI Composer",
+      "short_name": "AI",
+      "url": "./index.html#/ai",
+      "description": "Tạo workflow từ câu lệnh"
+    },
+    {
+      "name": "Shortcut của tôi",
+      "short_name": "Shortcut",
+      "url": "./index.html#/shortcuts",
+      "description": "Mở danh sách Shortcut"
+    }
+  ]
+}

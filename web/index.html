@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <title>iPhone Smart Hub</title>
+  <meta name="description" content="Trung tâm điều khiển cá nhân cho iPhone: AI Action Composer, quản lý Shortcut và workflow." />
+  <meta name="theme-color" content="#07080c" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f2f3f7" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Smart Hub" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Bỏ qua điều hướng</a>
+  <div class="app-shell">
+    <header class="app-header" id="app-header"></header>
+    <main id="main" class="app-main" role="main" tabindex="-1"></main>
+    <nav class="tabbar" id="tabbar" aria-label="Điều hướng chính"></nav>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+  <noscript><p style="padding:2rem;font-family:system-ui">Ứng dụng cần JavaScript để hoạt động.</p></noscript>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
