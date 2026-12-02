@@ -104,7 +104,7 @@ export default function Clipboard() {
         output = localExtract(text);
         usedEngine = 'local-extraction';
       } else if (action === 'translate') {
-        if (!ai) throw new Error('Translate needs an AI provider. Open AI Integrations and add a key.');
+        if (!ai) throw new Error('Translate needs an AI provider. Set a provider key in the project .env file (see AI Integrations).');
         const r = await api.post<{ text: string; provider: string; model: string }>('/ai/complete', {
           prompt: `Translate the following text to ${target}. Return only the translation, no commentary.\n\n${text}`,
           providerId: providerId || undefined,

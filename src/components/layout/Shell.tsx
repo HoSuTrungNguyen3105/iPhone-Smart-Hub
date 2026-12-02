@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu as MenuIcon, Plus, Search, Wand2, Smartphone, Workflow, X, CornerDownLeft, Moon, Sun, StickyNote, SlidersHorizontal, HardDrive } from 'lucide-react';
 import { NAV } from './nav';
@@ -6,7 +6,7 @@ import { useApp } from '../../context/app';
 import { api } from '../../lib/api';
 import { cx, fmtToday, timeAgo } from '../../lib/utils';
 import type { Activity, Shortcut, Workflow as Wf } from '../../lib/types';
-import { Badge, Modal } from '../ui';
+import { Badge, Loading, Modal } from '../ui';
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -242,7 +242,13 @@ export function Shell() {
             <QuickAction />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-3 py-5 sm:px-5 sm:py-6 safe-bottom"><div key={loc.pathname} className="animate-fade-up"><Outlet /></div></main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-3 py-5 sm:px-5 sm:py-6 safe-bottom">
+          {/* Route-level loading lives only inside <main>: the sidebar and header
+              stay mounted when switching pages, so only the right-hand body loads. */}
+          <Suspense fallback={<Loading label="Loading page…" />}>
+            <div key={loc.pathname} className="animate-fade-up"><Outlet /></div>
+          </Suspense>
+        </main>
       </div>
       <CommandPalette open={search} onClose={() => setSearch(false)} />
     </div>

@@ -60,7 +60,7 @@ export default function Settings() {
     refreshMeta();
   };
 
-  const exportAll = async () => { try { download(`ish-backup-${new Date().toISOString().slice(0, 10)}.json`, await api.get('/data/export')); toast('Backup downloaded. API keys are excluded.'); } catch (e: any) { toast(e.message, 'err'); } };
+  const exportAll = async () => { try { download(`ish-backup-${new Date().toISOString().slice(0, 10)}.json`, await api.get('/data/export')); toast('Backup downloaded. API keys live in .env and are excluded.'); } catch (e: any) { toast(e.message, 'err'); } };
 
   const importBackup = async (file: File) => {
     try {
@@ -183,7 +183,7 @@ export default function Settings() {
                 <a className="btn btn-sm" href="/vault">Open Secret Vault</a>
                 <button className="btn btn-sm btn-danger" onClick={() => setConfirm('vault')}><Trash2 size={13} /> Delete vault</button>
               </div>
-              <p className="mt-3 text-xs text-mute">AI provider keys are stored in localStorage and are sent only to the provider you configure. They are never included in exports.</p>
+              <p className="mt-3 text-xs text-mute">AI provider keys are read from the project .env file (VITE_…_API_KEY) and are sent only to the provider you configure. They are not stored in this browser and are never included in exports.</p>
             </Panel>
           </>
         )}

@@ -128,7 +128,7 @@ export async function executeWorkflow(wf: Pick<Workflow, 'id' | 'name' | 'nodes'
       queue.push(...next.map((e) => e.target));
     } catch (e: any) {
       failed = e?.message || 'Unknown error';
-      steps.push({ nodeId: id, label: node.label, type: node.type, support: node.support, status: 'failed', output: '', error: failed, ms: Date.now() - t0 });
+      steps.push({ nodeId: id, label: node.label, type: node.type, support: node.support, status: 'failed', output: '', error: failed ?? 'Unknown error', ms: Date.now() - t0 });
     }
   }
 

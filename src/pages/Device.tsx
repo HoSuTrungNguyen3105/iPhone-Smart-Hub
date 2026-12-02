@@ -67,12 +67,12 @@ export default function Device() {
     { label: 'Secure context (HTTPS)', value: secure ? 'Yes' : 'No — crypto/PWA need HTTPS', tone: secure ? 'good' : 'warn' },
     { label: 'Installed as PWA', value: standalone ? 'Yes (Home Screen)' : 'No', tone: standalone ? 'good' : 'mute', hint: 'On iPhone: Share > Add to Home Screen.' },
     { label: 'Web Crypto (AES-GCM)', value: cryptoOk ? 'Available' : 'Unavailable', tone: cryptoOk ? 'good' : 'warn', hint: 'Required by Secret Vault.' },
-    { label: 'Clipboard API', value: navigator.clipboard ? 'Available (user gesture)' : 'Not available', tone: navigator.clipboard ? 'good' : 'warn', hint: 'iOS only allows clipboard access after a tap.' },
+    { label: 'Clipboard API', value: 'clipboard' in navigator ? 'Available (user gesture)' : 'Not available', tone: 'clipboard' in navigator ? 'good' : 'warn', hint: 'iOS only allows clipboard access after a tap.' },
     { label: 'Notifications', value: notif === 'unsupported' ? 'Unsupported' : notif, tone: notif === 'granted' ? 'good' : notif === 'denied' ? 'warn' : 'mute' },
-    { label: 'Geolocation', value: navigator.geolocation ? 'Available' : 'Unavailable', tone: navigator.geolocation ? 'good' : 'warn', hint: 'Used by the weather widget after you allow it.' },
-    { label: 'Share API', value: navigator.share ? 'Available' : 'Not available', tone: navigator.share ? 'good' : 'mute' },
+    { label: 'Geolocation', value: 'geolocation' in navigator ? 'Available' : 'Unavailable', tone: 'geolocation' in navigator ? 'good' : 'warn', hint: 'Used by the weather widget after you allow it.' },
+    { label: 'Share API', value: 'share' in navigator ? 'Available' : 'Not available', tone: 'share' in navigator ? 'good' : 'mute' },
     { label: 'Service worker', value: 'serviceWorker' in navigator ? 'Supported' : 'Unsupported', tone: 'serviceWorker' in navigator ? 'good' : 'warn', hint: 'Needed for offline app shell caching.' },
-    { label: 'Storage estimate', value: navigator.storage?.estimate ? 'Available' : 'Not available', tone: navigator.storage?.estimate ? 'good' : 'mute' },
+    { label: 'Storage estimate', value: navigator.storage && 'estimate' in navigator.storage ? 'Available' : 'Not available', tone: navigator.storage && 'estimate' in navigator.storage ? 'good' : 'mute' },
   ];
 
   return (

@@ -40,7 +40,7 @@ export interface DB {
 
 export type CollectionName =
   | 'shortcuts' | 'workflows' | 'executions' | 'activities' | 'usage'
-  | 'conversations' | 'triggers' | 'notes' | 'tasks' | 'clipboard' | 'vault';
+  | 'conversations' | 'triggers' | 'notes' | 'tasks' | 'clipboard' | 'vault' | 'widgets';
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -137,6 +137,12 @@ function normalize(raw: any): DB {
   // collections that must be arrays
   for (const k of ['shortcuts', 'workflows', 'executions', 'activities', 'usage', 'conversations'] as const) {
     if (!Array.isArray((db as any)[k])) (db as any)[k] = [];
+  }
+  // Phase 2: provider keys live in .env, never in localStorage. Drop any
+  // apiKey/keyLast4 left over from an older build's stored provider docs.
+  for (const doc of Object.values(db.providers)) {
+    delete (doc as any).apiKey;
+    delete (doc as any).keyLast4;
   }
   return db;
 }
@@ -402,7 +408,7 @@ export const db = {
       vault: data.vault,
       vaultCheck: data.vaultCheck,
       device: data.device,
-      // API keys are never exported.
+      // API keys are never exported (they live in .env, not in this data).
       providers: Object.values(data.providers).map(({ id, name, model, baseUrl, enabled }) => ({ id, name, model, baseUrl, enabled })),
     };
   },
@@ -440,8 +446,11 @@ export const db = {
     if (raw.device && typeof raw.device === 'object') data.device = { ...data.device, ...raw.device };
     if (Array.isArray(raw.providers)) {
       for (const p of raw.providers) {
+        if (!p || typeof p !== 'object' || !p.id) continue;
         const cur = data.providers[p.id];
-        if (cur) data.providers[p.id] = { ...cur, ...p, apiKey: cur.apiKey, keyLast4: cur.keyLast4 };
+        if (!cur) continue;
+        const { apiKey: _ignoredKey, keyLast4: _ignoredLast4, ...safe } = p;
+        data.providers[p.id] = { ...cur, ...safe };
       }
     }
     save();

@@ -1,6 +1,6 @@
 import { db } from '../db';
 import type { AiCompleteResult } from '../types';
-import { PROVIDER_CATALOG, isRuntimeUsable, runtimeFromDoc, type ProviderRuntime } from './providerCatalog';
+import { PROVIDER_CATALOG, envVarName, isRuntimeUsable, runtimeFromDoc, type ProviderRuntime } from './providerCatalog';
 
 export interface CompleteOptions {
   system?: string;
@@ -54,7 +54,7 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
 
 /** Direct browser call. The API key never leaves this device except to the provider. */
 export async function complete(rt: ProviderRuntime, opts: CompleteOptions): Promise<string> {
-  if (!rt.apiKey) throw new Error('No API key configured for this provider');
+  if (!rt.apiKey) throw new Error(`No API key configured for this provider. Set ${envVarName(rt.id) || 'its VITE_*_API_KEY variable'} in the project's .env file, then restart dev / rebuild.`);
   if (!rt.baseUrl) throw new Error('No base URL configured for this provider');
   if (!rt.model) throw new Error('No model configured for this provider');
 
@@ -121,8 +121,8 @@ export function providerViews() {
       suggestions: entry.suggestions,
       browserNote: entry.browserNote || '',
       hasKey: !!rt.apiKey,
-      keySource: (rt.apiKey ? 'stored' : 'none') as 'stored' | 'none',
-      keyLast4: doc?.keyLast4 || '',
+      keySource: (rt.apiKey ? 'env' : 'none') as 'env' | 'none',
+      envVar: envVarName(entry.id),
       status: doc?.status || 'untested',
       lastTestedAt: doc?.lastTestedAt || null,
       lastError: doc?.lastError || '',
@@ -138,8 +138,8 @@ export function pickRuntime(requestedId?: string): ProviderRuntime | null {
     const entry = PROVIDER_CATALOG.find((p) => p.id === id);
     if (!entry) continue;
     const doc = data.providers[id];
-    if (!doc?.enabled && !doc?.apiKey) continue;
     const rt = runtimeFromDoc(entry, doc);
+    if (!doc?.enabled && !rt.apiKey) continue;
     if (isRuntimeUsable(rt)) return rt;
     if (id === requestedId) {
       throw new Error(`Provider "${entry.name}" is not fully configured (key, base URL and model are required).`);
@@ -153,7 +153,7 @@ export async function aiComplete(
   { system = '', providerId, maxTokens = 1200, json = false }: { system?: string; providerId?: string; maxTokens?: number; json?: boolean } = {},
 ): Promise<AiCompleteResult> {
   const rt = pickRuntime(providerId);
-  if (!rt) throw new Error('No AI provider is connected. Open AI Integrations and add a key, or use the offline tools on this page.');
+  if (!rt) throw new Error('No AI provider is connected. Set a provider key in the project .env file (see AI Integrations / .env.example), restart dev or rebuild, or use the offline tools on this page.');
   try {
     const text = await complete(rt, { system, messages: [{ role: 'user', content: prompt }], maxTokens, json });
     db.trackUsage(rt.id, 'ai-complete', true);
