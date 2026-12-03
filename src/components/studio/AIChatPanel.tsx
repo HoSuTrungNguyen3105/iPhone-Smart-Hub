@@ -1,16 +1,42 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, StopCircle, Sparkles, Bot, User, AlertTriangle, Copy } from 'lucide-react';
+import { Send, Sparkles, Bot, User, AlertTriangle, RefreshCw, Check } from 'lucide-react';
 import { api } from '../../lib/api';
 import type { StudioAction } from '../../lib/studio';
-import { createActionFromDef } from '../../lib/studio';
-import { Field, Spinner, Badge } from '../ui';
+import { createActionFromDef, ACTION_MAP } from '../../lib/studio';
+import type { ShortcutAction } from '../../lib/types';
+import { Spinner, Badge } from '../ui';
 import { cx } from '../../lib/utils';
 import { fetchProviderModels } from '../../lib/ai/client';
 import { PROVIDER_CATALOG } from '../../lib/ai/providerCatalog';
 
+export interface ShortcutAIContext {
+  name: string;
+  description: string;
+  actions: ShortcutAction[];
+}
+
+export interface ShortcutAISuggestion {
+  name: string;
+  description: string;
+  actions: ShortcutAction[];
+}
+
 interface AIChatPanelProps {
-  workflow: any;
-  onGenerate: (actions: StudioAction[]) => void;
+  workflow?: any;
+  onGenerate?: (actions: StudioAction[]) => void;
+  /** When set (Shortcut edit page), the panel chats about this shortcut instead of a Studio workflow. */
+  shortcutContext?: ShortcutAIContext;
+  /** When set, assistant replies with steps get an "Apply" button that fills the shortcut form. */
+  onApplyShortcut?: (suggestion: ShortcutAISuggestion) => void;
+}
+
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  ts: string;
+  note?: string;
+  actions?: ShortcutAction[];
+  shortcut?: { name: string; description: string };
 }
 
 const EXAMPLES = [
@@ -30,11 +56,63 @@ const PROVIDER_OPTIONS: { id: string; name: string; envKey: string }[] = [
   { id: 'ollama', name: 'Ollama (local)', envKey: 'VITE_OLLAMA_API_KEY' },
 ];
 
-export function AIChatPanel({ workflow, onGenerate }: AIChatPanelProps) {
-  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; ts: string }[]>([]);
+/** Default engine for the Shortcut AI Assistant (Nguyên's choice). */
+const DEFAULT_PROVIDER_ID = 'groq';
+const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+
+function providerName(id: string): string {
+  return PROVIDER_OPTIONS.find((p) => p.id === id)?.name || PROVIDER_CATALOG.find((p) => p.id === id)?.name || id;
+}
+
+function configValue(v: any): string {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+/** Step cards for one assistant reply: icon dot + action name + config label/value rows. */
+function ActionSteps({ actions }: { actions: ShortcutAction[] }) {
+  return (
+    <div className="mt-2 space-y-1.5">
+      {actions.map((a, i) => {
+        const def = ACTION_MAP[a.type];
+        const entries = Object.entries(a.config || {});
+        return (
+          <div key={i} className="rounded-md border border-line/60 bg-panel/60 px-2.5 py-2">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: `rgb(${def?.color || '167 139 250'})` }} />
+              <span className="text-xs font-medium text-ink">{a.name || a.type}</span>
+            </div>
+            {a.description && <div className="mt-0.5 text-[11px] text-mute">{a.description}</div>}
+            {entries.length > 0 && (
+              <div className="mt-1.5 space-y-1">
+                {entries.map(([k, v]) => (
+                  <div key={k} className="flex items-baseline gap-2 text-[11px]">
+                    <span className="shrink-0 text-mute">{k}</span>
+                    <span className="min-w-0 flex-1 rounded border border-line/50 bg-raised/50 px-1.5 py-0.5 break-words text-ink">{configValue(v)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShortcut }: AIChatPanelProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [providerId, setProviderId] = useState('');
+  // Engine actually used (from the last server reply; starts at the default).
+  const [activeProvider, setActiveProvider] = useState(DEFAULT_PROVIDER_ID);
+  const [activeModel, setActiveModel] = useState(DEFAULT_MODEL);
+  const [offline, setOffline] = useState(false);
+  // Model switcher (hidden until "Switch model" is pressed).
+  const [showSwitcher, setShowSwitcher] = useState(false);
+  const [overrideActive, setOverrideActive] = useState(false);
+  const [switchProvider, setSwitchProvider] = useState(DEFAULT_PROVIDER_ID);
   const [selectedModel, setSelectedModel] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [fetchedModels, setFetchedModels] = useState<{ id: string; name: string }[]>([]);
@@ -51,61 +129,107 @@ export function AIChatPanel({ workflow, onGenerate }: AIChatPanelProps) {
   const envKeyFor = (pid: string) => PROVIDER_OPTIONS.find((p) => p.id === pid)?.envKey || `VITE_${pid.toUpperCase()}_API_KEY`;
 
   useEffect(() => {
-    if (!providerId) {
-      setFetchedModels([]); setSelectedModel(''); setCustomModel(''); return;
+    if (!showSwitcher || !switchProvider) {
+      setFetchedModels([]);
+      return;
     }
     setFetchingModels(true);
-    const entry = PROVIDER_CATALOG.find((p) => p.id === providerId);
-    const envKey = envKeyFor(providerId);
+    const entry = PROVIDER_CATALOG.find((p) => p.id === switchProvider);
+    if (!entry) { setFetchingModels(false); return; }
+    const envKey = envKeyFor(switchProvider);
     const apiKey = (import.meta.env as Record<string, string | undefined>)[envKey] || '';
     const rt = {
-      id: entry!.id,
-      name: entry!.name,
-      kind: entry!.kind,
-      baseUrl: (entry!.baseUrl || '').replace(/\/+$/, ''),
-      model: entry!.model,
+      id: entry.id,
+      name: entry.name,
+      kind: entry.kind,
+      baseUrl: (entry.baseUrl || '').replace(/\/+$/, ''),
+      model: entry.model,
       apiKey,
     };
     fetchProviderModels(rt)
-      .then((models) => { setFetchedModels(models); if (models.length && !selectedModel) setSelectedModel(models[0].id); })
-      .catch((e) => { setFetchedModels([]); })
+      .then((models) => { setFetchedModels(models); })
+      .catch(() => { setFetchedModels([]); })
       .finally(() => setFetchingModels(false));
-  }, [providerId]);
+  }, [showSwitcher, switchProvider]);
 
-  const modelValue = selectedModel || customModel || '';
-  const activeModelLabel = modelValue || (PROVIDER_CATALOG.find((p) => p.id === providerId)?.model || 'default');
+  const switchModelValue = customModel || selectedModel || '';
+  const touchOverride = () => setOverrideActive(true);
+  const resetOverride = () => {
+    setOverrideActive(false);
+    setSwitchProvider(DEFAULT_PROVIDER_ID);
+    setSelectedModel('');
+    setCustomModel('');
+  };
 
   const send = useCallback(async () => {
     if (!input.trim() || busy) return;
     const userMsg = input.trim();
+    const history = messages.slice(-10).map((m) => ({ role: m.role, content: m.content }));
     setInput('');
     setMessages((prev) => [...prev, { role: 'user', content: userMsg, ts: new Date().toISOString() }]);
     setBusy(true);
 
     try {
-      const r = await api.post<{ text: string; actions?: any[]; provider: string; model: string }>('/ai/compose-shortcut', {
+      const context: ShortcutAIContext | undefined = shortcutContext
+        ? shortcutContext
+        : workflow
+          ? {
+              name: workflow.name || '',
+              description: workflow.description || '',
+              actions: (workflow.actions || []).map((a: any) => ({ type: a.type, name: a.name, config: a.config || {}, description: '' })),
+            }
+          : undefined;
+      const r = await api.post<{ text: string; note?: string; actions?: any[]; provider: string; model: string; shortcut?: { name: string; description: string } }>('/ai/compose-shortcut', {
         prompt: userMsg,
-        providerId: providerId || undefined,
-        modelId: modelValue || undefined,
-        currentWorkflow: workflow,
+        providerId: overrideActive ? switchProvider || undefined : undefined,
+        modelId: overrideActive ? switchModelValue || undefined : undefined,
+        history,
+        context,
       });
 
+      const isOffline = r.provider === 'offline';
+      setOffline(isOffline);
+      if (!isOffline) {
+        setActiveProvider(r.provider);
+        setActiveModel(r.model);
+      }
+      const rawActions: ShortcutAction[] = (r.actions || []).map((a: any) => ({
+        type: a.type || 'text',
+        name: a.name || 'Action',
+        config: a.config || {},
+        description: a.description || '',
+      }));
       const assistantContent = r.text || "I'm not sure how to help with that. Try describing what you want your Shortcut to do.";
-      setMessages((prev) => [...prev, { role: 'assistant', content: assistantContent, ts: new Date().toISOString() }]);
+      setMessages((prev) => [...prev, {
+        role: 'assistant',
+        content: assistantContent,
+        ts: new Date().toISOString(),
+        note: r.note || '',
+        actions: rawActions,
+        shortcut: r.shortcut,
+      }]);
 
-      if (r.actions && r.actions.length > 0) {
-        const newActions = r.actions.map((a: any) => createActionFromDef({
-          id: a.type,
-          name: a.name || a.type,
-          category: 'ai',
-          icon: 'Sparkles',
-          color: '167 139 250',
-          description: a.description || '',
-          inputs: a.inputs || {},
-          outputs: a.outputs || {},
-          defaults: a.config || {},
-          compatibility: 'api',
-        }));
+      if (onGenerate && rawActions.length > 0) {
+        const newActions = rawActions.map((a) => {
+          const mapDef = ACTION_MAP[a.type];
+          if (mapDef) {
+            return createActionFromDef({ ...mapDef, defaults: { ...mapDef.defaults, ...a.config } });
+          }
+          return createActionFromDef({
+            id: a.type,
+            name: a.name || a.type,
+            category: 'ai',
+            icon: 'Sparkles',
+            color: '167 139 250',
+            description: a.description || '',
+            inputs: {},
+            outputs: {},
+            defaults: a.config || {},
+            compatibility: 'api',
+          });
+        });
+        // createActionFromDef drops the description text; keep the server-provided name.
+        newActions.forEach((na, i) => { na.name = rawActions[i].name || na.name; });
         onGenerate(newActions);
       }
     } catch (e: any) {
@@ -113,7 +237,7 @@ export function AIChatPanel({ workflow, onGenerate }: AIChatPanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [input, busy, providerId, modelValue, workflow, onGenerate]);
+  }, [input, busy, messages, overrideActive, switchProvider, switchModelValue, workflow, shortcutContext, onGenerate]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -125,7 +249,7 @@ export function AIChatPanel({ workflow, onGenerate }: AIChatPanelProps) {
   return (
     <div className="flex flex-col h-full border-r border-line/70 bg-panel">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
+      <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
         <div className="flex items-center gap-2">
           <div className="rounded-full bg-accent/10 p-1.5">
             <Sparkles size={14} className="text-accent" />
@@ -136,36 +260,53 @@ export function AIChatPanel({ workflow, onGenerate }: AIChatPanelProps) {
           </div>
         </div>
         <div className="flex items-center gap-1.5 text-xs">
-          <select className="field !w-auto !py-1.5 text-xs" value={providerId} onChange={(e) => { setProviderId(e.target.value); setSelectedModel(''); setCustomModel(''); }} aria-label="AI provider">
-            <option value="">Default provider</option>
-            {PROVIDER_OPTIONS.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          {providerId && (
+          {offline ? (
+            <Badge tone="mute">Offline engine</Badge>
+          ) : (
+            <Badge tone="accent">{providerName(activeProvider)} · {activeModel}</Badge>
+          )}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowSwitcher((s) => !s)} aria-expanded={showSwitcher} title="Switch provider / model">
+            <RefreshCw size={12} /> Switch model
+          </button>
+          {busy && <span className="flex items-center gap-1"><Spinner className="w-3 h-3" /> <span className="text-[10px] text-mute">Generating…</span></span>}
+        </div>
+      </div>
+
+      {/* Model switcher — hidden until "Switch model" is pressed */}
+      {showSwitcher && (
+        <div className="border-b border-line/70 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <select className="field !w-auto !py-1.5 text-xs" value={switchProvider} onChange={(e) => { setSwitchProvider(e.target.value); setSelectedModel(''); setCustomModel(''); touchOverride(); }} aria-label="AI provider">
+              {PROVIDER_OPTIONS.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
             <div className="flex items-center gap-2 min-w-[150px]">
               {fetchingModels ? <Spinner className="w-3 h-3" /> : null}
-              <select className="field !w-auto !py-1.5 text-xs flex-1" value={modelValue} onChange={(e) => { setSelectedModel(e.target.value); setCustomModel(''); }} aria-label="AI model">
-                <option value="">Default model</option>
+              <select className="field !w-auto !py-1.5 text-xs flex-1" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setCustomModel(''); touchOverride(); }} aria-label="AI model">
+                <option value="">{PROVIDER_CATALOG.find((p) => p.id === switchProvider)?.model || 'Default model'}</option>
                 {fetchedModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                {(PROVIDER_CATALOG.find((p) => p.id === switchProvider)?.suggestions || []).map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
               </select>
               <label className="flex items-end gap-1 pb-0.5 text-[10px]">
                 <input type="checkbox" checked={!!customModel} onChange={(e) => { if (!e.target.checked) setCustomModel(''); }} />
                 Custom
               </label>
               {customModel ? (
-                <input className="field !w-auto !py-1.5 text-xs w-[110px]" value={customModel} onChange={(e) => { setSelectedModel(''); setCustomModel(e.target.value); }} placeholder="model name" />
+                <input className="field !w-auto !py-1.5 text-xs w-[110px]" value={customModel} onChange={(e) => { setSelectedModel(''); setCustomModel(e.target.value); touchOverride(); }} placeholder="model name" />
               ) : null}
             </div>
-          )}
-          {providerId ? (
-            <Badge tone={PROVIDER_CATALOG.find((p) => p.id === providerId)?.kind === 'ollama' ? 'info' : 'accent'}>{activeModelLabel}</Badge>
-          ) : (
-            <Badge tone="mute">Offline engine</Badge>
-          )}
-          {busy && <span className="flex items-center gap-1"><Spinner className="w-3 h-3" /> <span className="text-[10px] text-mute">Generating…</span></span>}
+            {overrideActive && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={resetOverride}>Back to default ({providerName(DEFAULT_PROVIDER_ID)})</button>
+            )}
+          </div>
+          <div className="mt-1.5 text-[10px] text-mute">
+            Default is {providerName(DEFAULT_PROVIDER_ID)} · {DEFAULT_MODEL}. Anything you pick here is used from the next message on.
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Conversation */}
       <div className="flex-1 overflow-y-auto p-4" ref={scrollRef}>
@@ -177,14 +318,34 @@ export function AIChatPanel({ workflow, onGenerate }: AIChatPanelProps) {
           </div>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={cx('flex gap-3 max-w-[90%]', m.role === 'user' ? 'flex-row-reverse' : '')}>
+          <div key={i} className={cx('mb-3 flex gap-3 max-w-[92%]', m.role === 'user' ? 'flex-row-reverse ml-auto' : '')}>
             <div className="shrink-0">
               {m.role === 'user' ? <User size={16} className="text-mute" /> : <Bot size={16} className="text-accent" />}
             </div>
             <div className={cx(
-              'rounded-lg px-3 py-2 text-sm leading-relaxed break-words',
+              'rounded-lg px-3 py-2 text-sm leading-relaxed break-words min-w-0',
               m.role === 'user' ? 'bg-accent text-accent-ink rounded-tr-none' : 'bg-raised text-ink rounded-tl-none'
-            )}>{m.content}</div>
+            )}>
+              <div>{m.content}</div>
+              {m.role === 'assistant' && m.note && (
+                <div className="mt-2 flex gap-2 rounded-md border border-line/60 bg-panel/60 px-2.5 py-2 text-xs text-ink">
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" />
+                  <span>{m.note}</span>
+                </div>
+              )}
+              {m.role === 'assistant' && m.actions && m.actions.length > 0 && (
+                <ActionSteps actions={m.actions} />
+              )}
+              {m.role === 'assistant' && onApplyShortcut && m.actions && m.actions.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm mt-2"
+                  onClick={() => onApplyShortcut({ name: m.shortcut?.name || '', description: m.shortcut?.description || '', actions: m.actions || [] })}
+                >
+                  <Check size={13} /> Apply to form
+                </button>
+              )}
+            </div>
           </div>
         ))}
         {busy && (
