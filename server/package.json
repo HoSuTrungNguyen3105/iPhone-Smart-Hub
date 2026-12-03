@@ -6,7 +6,7 @@
   "main": "src/index.js",
   "scripts": {
     "dev": "node --watch src/index.js",
-    "start": "NODE_ENV=production node src/index.js",
+    "start": "cross-env NODE_ENV=production node src/index.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
@@ -19,5 +19,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^6.9.0",
     "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3"
   }
 }
