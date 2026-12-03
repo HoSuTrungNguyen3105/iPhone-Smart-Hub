@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { ZodError } from 'zod';
 import { config } from './config.js';
 import { createStore } from './store/index.js';
@@ -62,8 +63,11 @@ export async function createApp() {
   return { app, store };
 }
 
-// Start only when run directly (not when imported by tests)
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('/server/src/index.js')) {
+// Start only when run directly (not when imported by tests).
+// Compare via pathToFileURL so it also matches on Windows, where
+// process.argv[1] uses backslashes and import.meta.url is file:///C:/...
+const isMain = process.argv[1] ? pathToFileURL(process.argv[1]).href === import.meta.url : false;
+if (isMain) {
   const { app, store } = await createApp();
   const server = app.listen(config.port, () => {
     console.log(`iPhone Smart Hub API listening on :${config.port}  (storage: ${store.kind}, env: ${config.isProd ? 'production' : 'development'})`);
