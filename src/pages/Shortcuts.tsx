@@ -22,6 +22,7 @@ export default function Shortcuts() {
   const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [favOnly, setFavOnly] = useState(false);
   const [del, setDel] = useState<Shortcut | null>(null);
+  const [delAll, setDelAll] = useState(false);
   const [launch, setLaunch] = useState<{ s: Shortcut; url: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -140,6 +141,7 @@ export default function Shortcuts() {
           <button className="btn" onClick={() => file.current?.click()}><Upload size={15} /><span className="hidden sm:inline">Import</span></button>
           <button className="btn" onClick={doExport}><Download size={15} /><span className="hidden sm:inline">Export</span></button>
           <button className="btn btn-primary" onClick={doBackup} title="Download a full backup of the whole app (shortcuts, workflows, notes, settings…) to move to another machine"><Save size={15} /> Sao lưu</button>
+          <button className="btn btn-danger" disabled={!data?.length} onClick={() => setDelAll(true)} title="Delete every shortcut in this list"><Trash2 size={15} /><span className="hidden sm:inline">Delete all</span></button>
           <Link className="btn" to="/shortcuts/new"><Plus size={15} /> New shortcut</Link>
         </>} />
 
@@ -245,6 +247,11 @@ export default function Shortcuts() {
 
       <Confirm open={!!del} title="Delete shortcut?" message={<>“{del?.name}” will be removed from this catalogue. The Shortcut on your iPhone is not touched.</>} onCancel={() => setDel(null)}
         onConfirm={async () => { if (del) { await act(() => api.del(`/shortcuts/${del.id}`), 'Shortcut deleted'); setDel(null); } }} />
+
+      <Confirm open={delAll} title="Delete all shortcuts?" confirmLabel="Delete all"
+        message={<>All <b className="text-ink">{data?.length ?? 0} shortcut(s)</b> in this list will be permanently deleted. This cannot be undone. The Shortcuts on your iPhone are not touched.</>}
+        onCancel={() => setDelAll(false)}
+        onConfirm={async () => { await act(() => api.del('/shortcuts'), `Deleted all ${data?.length ?? 0} shortcuts`); setDelAll(false); }} />
     </>
   );
 }

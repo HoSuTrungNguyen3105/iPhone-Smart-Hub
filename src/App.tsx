@@ -12,6 +12,7 @@ const Assistant = lazy(() => import('./pages/Assistant'));
 const Composer = lazy(() => import('./pages/Composer'));
 const Integrations = lazy(() => import('./pages/Integrations'));
 const Shortcuts = lazy(() => import('./pages/Shortcuts'));
+const ShortcutEdit = lazy(() => import('./pages/ShortcutEdit'));
 const Studio = lazy(() => import('./pages/Studio'));
 const History = lazy(() => import('./pages/History'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="composer" element={<Composer />} />
             <Route path="integrations" element={<Integrations />} />
             <Route path="shortcuts" element={<Shortcuts />} />
+            <Route path="shortcuts/:id/edit" element={<ShortcutEdit />} />
             <Route path="workflows" element={<WorkflowList />} />
             <Route path="workflows/:id" element={<WorkflowEdit />} />
             <Route path="history" element={<History />} />
@@ -53,16 +55,19 @@ export default function App() {
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
-          {/* Shortcut Studio is a full-screen workspace: no Shell sidebar/header.
-              Still behind login because App renders <Login/> when there is no user. */}
+          {/* Shortcut Studio is the full-screen "create new shortcut" workspace:
+              no Shell sidebar/header. Still behind login because App renders
+              <Login/> when there is no user. */}
           <Route
-            path="shortcuts/edit"
+            path="shortcuts/new"
             element={(
               <Suspense fallback={<Loading label="Opening Shortcut Studio…" />}>
                 <Studio />
               </Suspense>
             )}
           />
+          {/* Legacy URL from before the rename: keep old links/bookmarks working. */}
+          <Route path="shortcuts/edit" element={<Navigate to="/shortcuts/new" replace />} />
         </Routes>
     </BrowserRouter>
   );

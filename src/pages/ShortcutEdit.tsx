@@ -72,7 +72,7 @@ export default function ShortcutEdit() {
         } />
       <Panel flush>
         <div className="grid gap-4 md:grid-cols-12">
-          <div className="md:col-span-8">
+          <div className="min-w-0 md:col-span-8">
             <ShortcutForm
               initial={shortcut}
               onSave={async (input) => {
@@ -89,7 +89,7 @@ export default function ShortcutEdit() {
               }}
             />
           </div>
-          <div className="md:col-span-4">
+          <div className="min-w-0 md:col-span-4">
             <Panel title="Details">
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
@@ -123,7 +123,7 @@ export default function ShortcutEdit() {
             <Panel title="Run on iPhone">
               <p className="text-xs text-mute mb-3">Opens the Shortcuts app on your iPhone through the URL scheme. iOS will ask for confirmation.</p>
               <div className="flex items-center gap-2 bg-raised border border-line rounded p-2">
-                <span className="font-mono text-xs text-mute truncate flex-1">shortcuts://run-shortcut?name={encodeURIComponent(shortcut.name)}</span>
+                <span className="font-mono text-xs text-mute truncate flex-1 min-w-0">shortcuts://run-shortcut?name={encodeURIComponent(shortcut.name)}</span>
                 <button className="btn btn-ghost btn-sm" title="Copy URL" onClick={() => navigator.clipboard.writeText(`shortcuts://run-shortcut?name=${encodeURIComponent(shortcut.name)}`).then(() => toast('Copied'))}><X size={14} /></button>
               </div>
               <p className="text-xs text-mute mt-2">Create an iOS Personal Automation that opens this URL when you want to trigger it from the phone.</p>

@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { db } from '../lib/db';
 import type { Shortcut } from '../lib/types';
@@ -13,7 +14,22 @@ export interface StudioSaveOptions {
 }
 
 export default function Studio() {
-  const initialState = useMemo(() => blankStudioState('My Shortcut'), []);
+  const [searchParams] = useSearchParams();
+  const initialState = useMemo(() => {
+    // Arriving from "Generate shortcut with AI" on the My Shortcuts page
+    // (/shortcuts/new?gen=1&name=…&description=…): prefill the new workflow
+    // with the generated name + description instead of dropping them.
+    if (searchParams.get('gen') === '1') {
+      const state = blankStudioState(searchParams.get('name') || 'My Shortcut');
+      const description = searchParams.get('description') || '';
+      if (description) {
+        state.workflow = { ...state.workflow, description };
+        state.history = state.history.map((h) => ({ ...h, workflow: state.workflow }));
+      }
+      return state;
+    }
+    return blankStudioState('My Shortcut');
+  }, [searchParams]);
 
   /**
    * Persist the workflow as a Shortcut catalogue entry (MongoDB via the API)
