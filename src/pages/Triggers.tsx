@@ -144,7 +144,7 @@ export default function Triggers() {
   return (
     <>
       <PageHeader title="Triggers & Rules" crumbs={[{ label: 'Automation' }, { label: 'Triggers & Rules' }]}
-        subtitle="One place for schedules, URL triggers and iOS device events. This build has no server: schedules run only while a dashboard tab is open, and iOS automations must open the trigger URL."
+        subtitle="One place for schedules, URL triggers and iOS device events. In-app schedules run only while a dashboard tab is open; iOS automations can open the trigger URL or call the server webhook."
         actions={<><button className="btn" onClick={scan}><RefreshCw size={15} /> Import from workflows</button><button className="btn btn-primary" onClick={openNew}><Plus size={15} /> New rule</button></>} />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

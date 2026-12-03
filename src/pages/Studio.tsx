@@ -17,7 +17,7 @@ export default function Studio() {
   const handleSave = useCallback(async (workflow: any) => {
     setSaving(true);
     try {
-      // Persist as a shortcut catalogue entry in localStorage database so it shows up in My Shortcuts
+      // Persist as a shortcut catalogue entry via the API (MongoDB) so it shows up in My Shortcuts
       await api.post('/shortcuts', {
         name: workflow.name,
         category: 'Studio',

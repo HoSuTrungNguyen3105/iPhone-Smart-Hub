@@ -151,13 +151,15 @@ export interface Settings {
 }
 
 export interface Meta {
-  storage: 'browser';
+  storage: string; // 'mongodb' | 'file' (phía server)
   nodeTypes: NodeType[];
+  triggerKinds?: string[];
+  supportLevels?: SupportLevel[];
   supportLabels: Record<SupportLevel, string>;
   demo: Record<string, number>;
   hasDemo: boolean;
   publicUrl: string;
-  mode: 'client-only';
+  mode?: string;
 }
 
 export interface DayPoint {

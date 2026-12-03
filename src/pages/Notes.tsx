@@ -199,7 +199,7 @@ export default function Notes() {
   return (
     <>
       <PageHeader title="Notes & Tasks" crumbs={[{ label: 'Personal tools' }, { label: 'Notes & Tasks' }]}
-        subtitle="A local notes and task system. Everything is stored in this browser; AI summaries only run when you press a button."
+        subtitle="Notes and tasks are stored on the server (MongoDB); AI summaries only run when you press a button."
         actions={<><button className="btn" onClick={() => setTaskForm(blankTask())}><CheckSquare size={15} /> New task</button><button className="btn btn-primary" onClick={() => setNoteForm(blankNote())}><Plus size={15} /> New note</button></>} />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

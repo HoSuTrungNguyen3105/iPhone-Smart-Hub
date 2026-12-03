@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, setUnauthorizedHandler } from '../lib/api';
-import { createProfile, db, hasPasscode, isUnlocked, setUnlocked, verifyPasscode } from '../lib/db';
+import { clearDbCache, db, hydrateDb } from '../lib/db';
 import type { Meta, Settings } from '../lib/types';
 import { setTimezone } from '../lib/utils';
 import { checkUrlTrigger, startScheduler } from '../lib/scheduler';
@@ -15,9 +15,6 @@ interface Ctx {
   meta: Meta | null;
   settings: Settings | null;
   login: (email: string, password: string) => Promise<void>;
-  setupWorkspace: (displayName: string, passcode: string, email?: string) => Promise<void>;
-  unlock: (passcode: string) => Promise<void>;
-  enterWithoutPasscode: () => Promise<void>;
   logout: () => Promise<void>;
   refreshMeta: () => Promise<void>;
   saveSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -48,6 +45,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadSession = useCallback(async () => {
+    await hydrateDb();
     const [m, s] = await Promise.all([api.get<Meta>('/meta'), api.get<Settings>('/settings')]);
     setMeta(m);
     setSettings(s);
@@ -57,26 +55,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const finishLogin = useCallback(async (email: string) => {
-    setUser({ email });
     await loadSession();
+    setUser({ email });
   }, [loadSession]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => setUser(null));
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      clearDbCache();
+    });
     (async () => {
       try {
-        const profile = db.profile;
-        if (profile && isUnlocked()) {
-          setUser({ email: profile.email });
-          await loadSession();
-        }
-      } catch (e: any) {
-        toast(e?.message || 'Could not open the local database', 'err');
+        const me = await api.get<{ email: string }>('/auth/me');
+        await finishLogin(me.email);
+      } catch {
+        setUser(null); // chưa đăng nhập (hoặc server chưa chạy) → hiện màn Login
       } finally {
         setBooting(false);
       }
     })();
-  }, [loadSession, toast]);
+  }, [finishLogin]);
 
   useEffect(() => {
     if (settings?.theme !== 'system') return;
@@ -105,48 +103,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       user, booting, meta, settings, toast,
       login: async (email, password) => {
-        if (!db.profile) {
-          const profile = await createProfile(email || 'local@iphone-smart-hub', password);
-          await api.put('/settings', { displayName: email ? email.split('@')[0].slice(0, 40) : 'Admin' });
-          db.log('auth.setup', 'Created the local workspace');
-          await finishLogin(profile.email);
-          return;
-        }
-        if (!(await verifyPasscode(password))) throw new Error('Wrong passcode');
-        setUnlocked(true);
-        db.log('auth.login', 'Unlocked the local workspace');
-        await finishLogin(db.profile!.email);
-      },
-      setupWorkspace: async (displayName, passcode, email) => {
-        const profile = await createProfile(email || 'local@iphone-smart-hub', passcode);
-        await api.put('/settings', { displayName: displayName.trim() || 'Admin' });
-        db.log('auth.setup', 'Created the local workspace');
-        await finishLogin(profile.email);
-      },
-      unlock: async (passcode) => {
-        if (!(await verifyPasscode(passcode))) throw new Error('Wrong passcode');
-        setUnlocked(true);
-        db.log('auth.login', 'Unlocked the local workspace');
-        await finishLogin(db.profile!.email);
-      },
-      enterWithoutPasscode: async () => {
-        if (hasPasscode()) throw new Error('This workspace has a passcode');
-        setUnlocked(true);
-        await finishLogin(db.profile?.email || 'local@iphone-smart-hub');
+        const r = await api.post<{ email: string }>('/auth/login', { email: email.trim(), password });
+        await finishLogin(r.email);
       },
       logout: async () => {
-        setUnlocked(false);
+        try {
+          await api.post('/auth/logout');
+        } catch {
+          /* cookie may already be gone */
+        }
+        clearDbCache();
         setUser(null);
+        setMeta(null);
+        setSettings(null);
       },
       refreshMeta: async () => setMeta(await api.get<Meta>('/meta')),
       saveSettings: async (patch) => {
         const next = await api.put<Settings>('/settings', patch);
         setSettings(next);
+        db.patchSettings(patch);
         setTimezone(next.timezone);
         applyTheme(next.theme);
       },
     }),
-    [user, booting, meta, settings, toast, loadSession, finishLogin],
+    [user, booting, meta, settings, toast, finishLogin],
   );
 
   return (

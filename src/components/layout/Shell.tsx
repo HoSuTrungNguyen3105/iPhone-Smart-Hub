@@ -270,7 +270,7 @@ export function Shell() {
             <Search size={15} /><span className="flex-1 truncate text-left text-sm font-normal">Search…</span><span className="kbd hidden sm:inline">Ctrl K</span>
           </button>
           <div className="ml-auto flex items-center gap-1 lg:ml-0">
-            <Badge tone="info" className="hidden xl:inline-flex" title="All data is stored in this browser; there is no server."><HardDrive size={10} /> Local only</Badge>
+            <Badge tone="info" className="hidden xl:inline-flex" title="All data is stored on the server (MongoDB)."><HardDrive size={10} /> Server</Badge>
             <button className="btn btn-ghost px-2" title="Toggle theme" aria-label="Toggle theme" onClick={() => saveSettings({ theme: dark ? 'light' : 'dark' })}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
             <Notifications />
             <QuickAction />

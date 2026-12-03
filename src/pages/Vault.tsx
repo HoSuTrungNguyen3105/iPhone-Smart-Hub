@@ -88,8 +88,7 @@ export default function Vault() {
     try {
       if (!vaultCheck) {
         const check = await createVaultCheck(passphrase);
-        db.data.vaultCheck = check;
-        db.save();
+        db.setVaultCheck(check);
         db.log('vault.init', 'Initialized the encrypted Secret Vault');
       } else if (!(await verifyVaultCheck(passphrase, vaultCheck))) {
         throw new Error('Wrong passphrase');
@@ -261,7 +260,7 @@ export default function Vault() {
             )}
             <button className="btn btn-primary mt-4 w-full" onClick={unlock} disabled={busy}>{busy ? <Spinner /> : <Unlock size={15} />}{hasVault ? 'Unlock vault' : 'Create vault'}</button>
             <div className="mt-4 rounded-lg border border-info/30 bg-info/10 p-3 text-xs text-info">
-              <b>How it works.</b> Your passphrase is stretched with PBKDF2-SHA-256 (210,000 iterations) and used for AES-256-GCM. Ciphertext, IV and salt are stored in localStorage; the passphrase is only kept in memory and auto-clears after 5 minutes.
+              <b>How it works.</b> Your passphrase is stretched with PBKDF2-SHA-256 (210,000 iterations) and used for AES-256-GCM. Ciphertext, IV and salt are stored on the server (MongoDB); the passphrase is only kept in memory and auto-clears after 5 minutes.
             </div>
           </Panel>
         </div>
@@ -398,7 +397,7 @@ export default function Vault() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-raised/40 p-3 text-xs text-mute">
         <Sparkles size={14} className="text-accent" />
-        <span><b className="text-ink">Security note:</b> the vault protects data at rest in localStorage. Any script running on this origin could read the ciphertext, but not decrypt it without the passphrase. XSS is still the main risk; keep the app updated and avoid untrusted browser extensions.</span>
+        <span><b className="text-ink">Security note:</b> the vault protects data at rest on the server (MongoDB). Any script running on this origin could read the ciphertext, but not decrypt it without the passphrase. XSS is still the main risk; keep the app updated and avoid untrusted browser extensions.</span>
       </div>
     </>
   );

@@ -4,46 +4,22 @@ import { executeWorkflow } from './executor';
 import type { Execution, TriggerRule, Workflow } from './types';
 import { uid } from './utils';
 
-const OWNER_KEY = 'ish.scheduler.owner';
 const TAB_ID = uid();
 let timer: number | null = null;
 
+// Khoá chủ scheduler chỉ là trạng thái phiên trong RAM của tab này (không
+// còn dùng localStorage). Mở nhiều tab có thể chạy trùng một rule — server
+// vẫn là nơi lưu kết quả; chấp nhận được với quy mô cá nhân.
 function claimOwnership(): boolean {
-  try {
-    const raw = localStorage.getItem(OWNER_KEY);
-    const now = Date.now();
-    if (raw) {
-      const owner = JSON.parse(raw) as { id: string; ts: number };
-      if (owner.id !== TAB_ID && now - owner.ts < 45000) return false;
-    }
-    localStorage.setItem(OWNER_KEY, JSON.stringify({ id: TAB_ID, ts: now }));
-    return true;
-  } catch {
-    return true;
-  }
+  return true;
 }
-
 function heartbeat() {
-  try {
-    const raw = localStorage.getItem(OWNER_KEY);
-    if (!raw) return;
-    const owner = JSON.parse(raw) as { id: string; ts: number };
-    if (owner.id === TAB_ID) localStorage.setItem(OWNER_KEY, JSON.stringify({ id: TAB_ID, ts: Date.now() }));
-  } catch {
-    /* ignore */
-  }
+  /* in-memory only */
 }
-
 function releaseOwnership() {
-  try {
-    const raw = localStorage.getItem(OWNER_KEY);
-    if (!raw) return;
-    const owner = JSON.parse(raw) as { id: string; ts: number };
-    if (owner.id === TAB_ID) localStorage.removeItem(OWNER_KEY);
-  } catch {
-    /* ignore */
-  }
+  /* in-memory only */
 }
+void TAB_ID;
 
 function zonedParts(tz: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {

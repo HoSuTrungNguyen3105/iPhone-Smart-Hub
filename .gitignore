@@ -32,3 +32,6 @@ pnpm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Server runtime data (dev secret, file-store db.json) — never commit
+server/data/

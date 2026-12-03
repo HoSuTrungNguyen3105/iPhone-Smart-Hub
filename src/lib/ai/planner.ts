@@ -142,7 +142,7 @@ export function normalizePlan(raw: any): WorkflowDraft {
   return { name: plan.name, description: plan.description || '', status: 'draft', nodes, edges };
 }
 
-/** Feasibility summary + deployment guide (client-only: uses the app trigger URL). */
+/** Feasibility summary + deployment guide (uses the app trigger URL). */
 export function analyze(wf: Pick<WorkflowDraft, 'nodes'>, triggerUrl = '<APP_URL>/?run=<WORKFLOW_ID>&token=<TRIGGER_TOKEN>') {
   const counts: Record<string, number> = {};
   for (const n of wf.nodes) counts[n.support || 'unsupported'] = (counts[n.support || 'unsupported'] || 0) + 1;
@@ -154,7 +154,7 @@ export function analyze(wf: Pick<WorkflowDraft, 'nodes'>, triggerUrl = '<APP_URL
     steps.push(
       `Open the Shortcuts app on your iPhone > Automation > New Automation and choose: ${trig?.config?.event || 'your device event'}.`,
       `Add the action "Open URLs" and paste: ${triggerUrl}`,
-      'This build has no server, so the app must be opened by the Shortcut. It then runs the workflow locally in the browser.',
+      'The Shortcut opens the app to run the workflow, or calls the server webhook directly.',
       'Turn off "Ask Before Running" if iOS allows it for that trigger.',
     );
   } else if (kind === 'schedule') {

@@ -26,13 +26,16 @@ const api = async (method, url, body, opts = {}) => {
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   });
   const text = await res.text();
-  let json;
+  let parsed;
   try {
-    json = JSON.parse(text);
+    parsed = JSON.parse(text);
   } catch {
-    json = text;
+    parsed = text;
   }
-  return { status: res.status, json, res };
+  // API responses use the standard envelope {status, code, msg, data};
+  // expose the payload as `json` (as before) and the envelope as `env`.
+  const isEnv = parsed && typeof parsed === 'object' && 'status' in parsed && 'code' in parsed && 'msg' in parsed && 'data' in parsed;
+  return { status: res.status, json: isEnv ? parsed.data : parsed, env: isEnv ? parsed : null, res };
 };
 
 before(async () => {
@@ -274,4 +277,66 @@ test('settings validation + data management', async () => {
   const h = await api('POST', '/data/clear', { target: 'history' });
   assert.equal(h.status, 200);
   assert.equal((await api('GET', '/executions')).json.length, 0);
+});
+
+test('envelope: success and error responses share the same 4-field shape', async () => {
+  const ok = await api('GET', '/health', undefined, { noAuth: true });
+  assert.deepEqual(Object.keys(ok.env).sort(), ['code', 'data', 'msg', 'status']);
+  assert.equal(ok.env.status, true);
+  assert.equal(ok.env.code, 200);
+  assert.equal(ok.env.msg, 'success');
+  assert.equal(ok.env.data.storage, 'file');
+
+  const unauth = await api('GET', '/shortcuts', undefined, { noAuth: true });
+  assert.equal(unauth.status, 401);
+  assert.deepEqual(Object.keys(unauth.env).sort(), ['code', 'data', 'msg', 'status']);
+  assert.equal(unauth.env.status, false);
+  assert.equal(unauth.env.code, 401);
+  assert.ok(unauth.env.msg.length > 0);
+  assert.deepEqual(unauth.env.data, []);
+
+  const badLogin = await api('POST', '/auth/login', { email: 'admin@test.local', password: 'nope' }, { noAuth: true });
+  assert.equal(badLogin.env.status, false);
+  assert.equal(badLogin.env.code, 401);
+  assert.deepEqual(badLogin.env.data, []);
+
+  const invalid = await api('POST', '/shortcuts', { name: '' });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.env.status, false);
+  assert.equal(invalid.env.code, 400);
+  assert.deepEqual(invalid.env.data, []);
+
+  const missing = await api('GET', '/shortcuts/does-not-exist');
+  assert.equal(missing.status, 404);
+  assert.equal(missing.env.status, false);
+  assert.equal(missing.env.code, 404);
+});
+
+test('generic collections + device + bootstrap + data import round-trip', async () => {
+  const note = { id: 'note-test-1', title: 'Hello', body: 'from test', tags: [], pinned: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), source: 'user' };
+  const c = await api('POST', '/collections/notes', note);
+  assert.equal(c.status, 201);
+  const list = (await api('GET', '/collections/notes')).json;
+  assert.ok(list.find((n) => n.id === note.id));
+  const up = await api('PUT', `/collections/notes/${note.id}`, { ...note, title: 'Hello 2' });
+  assert.equal(up.json.title, 'Hello 2');
+  assert.equal((await api('GET', '/collections/bogus')).status, 404);
+
+  const dev = await api('PUT', '/device', { name: 'Test Phone' });
+  assert.equal(dev.json.name, 'Test Phone');
+  assert.equal((await api('GET', '/device')).json.name, 'Test Phone');
+
+  const boot = (await api('GET', '/bootstrap')).json;
+  assert.ok(Array.isArray(boot.notes));
+  assert.ok(Array.isArray(boot.shortcuts));
+  assert.ok(boot.settings && typeof boot.settings === 'object');
+  assert.equal(JSON.stringify(boot.providers).includes('apiKeyEnc'), false);
+
+  const imp = await api('POST', '/data/import', { format: 'iphone-smart-hub/export@2', tasks: [{ id: 'task-test-1', title: 'Imported task', status: 'todo', createdAt: new Date().toISOString(), source: 'user' }] });
+  assert.equal(imp.json.imported.tasks, 1);
+  const tasks = (await api('GET', '/collections/tasks')).json;
+  assert.ok(tasks.find((t) => t.id === 'task-test-1'));
+
+  assert.equal((await api('DELETE', `/collections/notes/${note.id}`)).status, 200);
+  assert.equal((await api('DELETE', `/collections/notes/${note.id}`)).status, 404);
 });

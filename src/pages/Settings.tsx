@@ -4,7 +4,7 @@ import { Copy, Download, HardDrive, KeyRound, Lock, RefreshCw, ShieldCheck, Tras
 import { api } from '../lib/api';
 import { useFetch } from '../lib/hooks';
 import { useApp } from '../context/app';
-import { createProfile, db, hasPasscode } from '../lib/db';
+import { db } from '../lib/db';
 import { Confirm, Field, PageHeader, Panel, Segmented, Switch, Tabs } from '../components/ui';
 import { download } from '../lib/utils';
 
@@ -31,16 +31,13 @@ function bytesLabel(n: number | null | undefined) {
 }
 
 export default function Settings() {
-  const { settings, saveSettings, toast, meta, refreshMeta, logout } = useApp();
+  const { settings, saveSettings, toast, meta, refreshMeta, logout, user } = useApp();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'general');
   const hook = useFetch<{ token: string; urlTemplate: string; mode: string }>('/settings/hook');
   const [name, setName] = useState(settings?.displayName ?? '');
   const [confirm, setConfirm] = useState<ClearTarget | 'reset' | null>(null);
   const [storage, setStorage] = useState<{ bytes: number; quota: number | null; usage: number | null }>({ bytes: 0, quota: null, usage: null });
-  const [newPass, setNewPass] = useState('');
-  const [newPass2, setNewPass2] = useState('');
-  const [savingPass, setSavingPass] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setName(settings?.displayName ?? ''), [settings?.displayName]);
@@ -75,23 +72,6 @@ export default function Settings() {
     }
   };
 
-  const savePasscode = async () => {
-    if (newPass && newPass.length < 4) return toast('Use at least 4 characters, or leave empty to remove the passcode.', 'err');
-    if (newPass !== newPass2) return toast('The passcodes do not match', 'err');
-    setSavingPass(true);
-    try {
-      await createProfile(db.profile?.email || 'local@iphone-smart-hub', newPass);
-      db.log('auth.passcode', newPass ? 'Updated the local workspace passcode' : 'Removed the local workspace passcode');
-      setNewPass('');
-      setNewPass2('');
-      toast(newPass ? 'Passcode set' : 'Passcode removed');
-    } catch (e: any) {
-      toast(e.message, 'err');
-    } finally {
-      setSavingPass(false);
-    }
-  };
-
   const notifications = async (v: boolean) => {
     if (v && typeof Notification !== 'undefined' && Notification.permission === 'default') {
       const p = await Notification.requestPermission();
@@ -108,7 +88,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" crumbs={[{ label: 'System' }, { label: 'Settings' }]} subtitle="Client-only workspace. Changes are saved in this browser immediately." />
+      <PageHeader title="Settings" crumbs={[{ label: 'System' }, { label: 'Settings' }]} subtitle="Server workspace. Changes are saved to MongoDB through the API." />
       <Tabs<Tab> value={tab} onChange={(t) => { setTab(t); setParams({ tab: t }, { replace: true }); }} items={[
         { id: 'general', label: 'General' }, { id: 'appearance', label: 'Appearance' }, { id: 'automation', label: 'Automation' }, { id: 'security', label: 'Security' }, { id: 'data', label: 'Data management' }]} />
       <div className="mt-4 max-w-3xl space-y-4">
@@ -125,13 +105,12 @@ export default function Settings() {
             </Panel>
             <Panel title="Workspace">
               <ul className="space-y-2 text-sm">
-                <li className="flex justify-between gap-3"><span className="text-mute">Storage</span><span className="text-good">Browser localStorage</span></li>
-                <li className="flex justify-between gap-3"><span className="text-mute">Mode</span><span>{meta?.mode || 'client-only'}</span></li>
-                <li className="flex justify-between gap-3"><span className="text-mute">Local account</span><span className="truncate">{db.profile?.email || 'local@iphone-smart-hub'}</span></li>
-                <li className="flex justify-between gap-3"><span className="text-mute">Passcode</span><span>{hasPasscode() ? 'set' : 'not set'}</span></li>
-                <li className="flex justify-between gap-3"><span className="text-mute">Storage used</span><span>{bytesLabel(storage.bytes)}</span></li>
+                <li className="flex justify-between gap-3"><span className="text-mute">Storage</span><span className="text-good">MongoDB (server)</span></li>
+                <li className="flex justify-between gap-3"><span className="text-mute">Backend store</span><span>{meta?.storage || '—'}</span></li>
+                <li className="flex justify-between gap-3"><span className="text-mute">Account</span><span className="truncate">{user?.email || ''}</span></li>
+                <li className="flex justify-between gap-3"><span className="text-mute">Client cache (RAM)</span><span>{bytesLabel(storage.bytes)}</span></li>
               </ul>
-              <p className="mt-3 text-xs text-mute">No server is involved. Clearing this site's data removes the workspace; export a backup first.</p>
+              <p className="mt-3 text-xs text-mute">Data is stored on the server, not in this browser. Export a backup before big cleanups.</p>
             </Panel>
           </>
         )}
@@ -158,23 +137,17 @@ export default function Settings() {
         {tab === 'security' && (
           <>
             <Panel title={<span className="flex items-center gap-2"><KeyRound size={15} />Trigger URL token</span>}>
-              <p className="mb-3 text-sm text-mute">Shortcuts open <code className="kbd">{hook.data?.urlTemplate || '…?run={workflowId}&token=…'}</code>. The app checks the token, then runs the workflow locally. There is no incoming webhook.</p>
+              <p className="mb-3 text-sm text-mute">Shortcuts open <code className="kbd">{hook.data?.urlTemplate || '…?run={workflowId}&token=…'}</code>. The app checks the token, then runs the workflow. The same token protects the server webhook <code className="kbd">POST /api/hooks/:workflowId</code>.</p>
               <div className="flex gap-2"><input readOnly className="field font-mono text-xs" value={hook.data?.token ?? ''} onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => hook.data && copy(hook.data.token)} aria-label="Copy"><Copy size={15} /></button></div>
               <button className="btn btn-danger btn-sm mt-3" onClick={async () => { await api.post('/settings/hook/regenerate'); hook.reload(); toast('Token regenerated; update your Shortcuts'); }}><RefreshCw size={13} /> Regenerate</button>
-              <p className="mt-4 text-xs text-mute">Treat the token like a password. It is stored in this browser and is not exported with backups.</p>
+              <p className="mt-4 text-xs text-mute">Treat the token like a password. It is stored on the server and is not exported with backups.</p>
             </Panel>
 
-            <Panel title={<span className="flex items-center gap-2"><Lock size={15} />Local passcode</span>}>
-              <p className="mb-3 text-sm text-mute">{hasPasscode() ? 'A passcode is set. You are asked for it in a new browser session.' : 'No passcode is set. Anyone using this browser profile can open the workspace.'} A passcode is a local lock, not encryption of the database.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={hasPasscode() ? 'New passcode' : 'Set a passcode'} hint="Leave empty to remove the passcode."><input className="field" type="password" autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} /></Field>
-                <Field label="Confirm passcode"><input className="field" type="password" autoComplete="new-password" value={newPass2} onChange={(e) => setNewPass2(e.target.value)} /></Field>
-              </div>
+            <Panel title={<span className="flex items-center gap-2"><Lock size={15} />Account</span>}>
+              <p className="mb-3 text-sm text-mute">Sign-in is handled by the server with the admin account from the server <code className="kbd">.env</code> (<code className="kbd">ADMIN_EMAIL</code> / <code className="kbd">ADMIN_PASSWORD</code>). The old local passcode no longer exists — change the password in .env and restart the server to rotate it.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button className="btn btn-primary" onClick={savePasscode} disabled={savingPass}>{savingPass ? 'Saving…' : hasPasscode() ? 'Update passcode' : 'Set passcode'}</button>
-                <button className="btn" onClick={() => logout()}><Lock size={14} /> Lock workspace</button>
+                <button className="btn" onClick={() => logout()}><Lock size={14} /> Sign out</button>
               </div>
-              <p className="mt-3 text-xs text-mute">There is no passcode reset. If you forget it, the only option is to clear site data, which deletes the workspace.</p>
             </Panel>
 
             <Panel title={<span className="flex items-center gap-2"><ShieldCheck size={15} />Secret Vault</span>}>
@@ -183,7 +156,7 @@ export default function Settings() {
                 <a className="btn btn-sm" href="/vault">Open Secret Vault</a>
                 <button className="btn btn-sm btn-danger" onClick={() => setConfirm('vault')}><Trash2 size={13} /> Delete vault</button>
               </div>
-              <p className="mt-3 text-xs text-mute">AI provider keys are read from the project .env file (VITE_…_API_KEY) and are sent only to the provider you configure. They are not stored in this browser and are never included in exports.</p>
+              <p className="mt-3 text-xs text-mute">AI provider keys live on the server (project .env or encrypted provider storage). They are never stored in this browser and are never included in exports.</p>
             </Panel>
           </>
         )}
@@ -204,7 +177,7 @@ export default function Settings() {
                 </div>
               ))}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-3">
-                <div><div className="text-sm font-medium text-bad">Reset everything</div><div className="text-xs text-mute">Removes the profile, settings, all records and the passcode from this browser.</div></div>
+                <div><div className="text-sm font-medium text-bad">Reset everything</div><div className="text-xs text-mute">Clears all records and settings on the server and re-seeds a fresh workspace.</div></div>
                 <button className="btn btn-danger" onClick={() => setConfirm('reset')}><Trash2 size={15} /> Reset all</button>
               </div>
             </div>
@@ -213,7 +186,7 @@ export default function Settings() {
       </div>
 
       <Confirm open={!!confirm} title={confirm === 'reset' ? 'Reset the entire workspace?' : confirm ? CLEAR_INFO[confirm].title : 'Are you sure?'}
-        message={confirm === 'reset' ? 'This deletes everything in this browser, including the local profile and passcode. There is no server backup. Export a backup first if you need one.' : 'This cannot be undone.'}
+        message={confirm === 'reset' ? 'This deletes everything stored on the server for this workspace and re-seeds demo data. Export a backup first if you need one.' : 'This cannot be undone.'}
         confirmLabel={confirm === 'reset' ? 'Reset all data' : 'Clear'}
         onCancel={() => setConfirm(null)}
         onConfirm={confirm === 'reset' ? resetAll : clear} />

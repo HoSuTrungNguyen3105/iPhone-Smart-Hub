@@ -77,10 +77,11 @@ export default function Shortcuts() {
     } catch (e: any) { toast(e.message, 'err'); }
   };
 
-  const doBackup = () => {
-    download(`ish-backup-${new Date().toISOString().slice(0, 10)}.json`, db.exportAll());
-    db.log('data.export', 'Exported a full backup from Shortcuts');
-    toast('Full backup downloaded. Move it to another machine and use Import here to restore.');
+  const doBackup = async () => {
+    try {
+      download(`ish-backup-${new Date().toISOString().slice(0, 10)}.json`, await api.get('/data/export'));
+      toast('Full backup downloaded (from the server). Move it to another machine and use Import here to restore.');
+    } catch (e: any) { toast(e.message, 'err'); }
   };
   const doImport = async (f: File) => {
     try {
@@ -89,7 +90,7 @@ export default function Shortcuts() {
         (String((json as any).format || '').startsWith('iphone-smart-hub/') ||
           (Array.isArray((json as any).shortcuts) && (Array.isArray((json as any).workflows) || !!(json as any).settings)));
       if (isFullBackup) {
-        const r = db.importAll(json);
+        const r = await db.importAll(json);
         const total = Object.values(r.imported).reduce((a, b) => a + b, 0);
         toast(`Imported full backup: ${total} record(s). Reloading…`);
         reload();

@@ -322,3 +322,66 @@ export async function generateShortcut(prompt, runtime) {
   return { shortcut: offlineShortcut(prompt), generatedBy: 'offline-rules' };
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Shortcut Studio action composition (ported from the client planner) */
+/* ------------------------------------------------------------------ */
+const ACTION_SYSTEM = `You are an assistant for "iPhone Smart Hub" Shortcut Studio. Convert the user's request into a list of action steps for a visual Shortcut editor. Answer with ONE JSON object only (no markdown, no prose).
+
+JSON shape:
+{"name": string, "description": string, "actions": [
+  {"type": "shortcut_input", "name": "Shortcut Input", "config": {}, "description": "Receives input when triggered"},
+  {"type": "ask_ai", "name": "Ask AI", "config": {"prompt": "...", "provider": "default"}, "description": "..."}
+]}
+
+Available action types (use exactly these): shortcut_input, ask_for_input, get_clipboard, get_current_date, get_current_location, text, combine_text, split_text, replace_text, speak_text, open_app, open_url, open_maps, open_safari, open_spotify, play_music, pause_music, next_track, previous_track, select_playlist, get_battery_level, set_brightness, set_volume, http_request, ask_ai, show_notification, set_variable, if_condition, repeat_loop, wait, comment.
+Reply in the same language as the user. Output ONLY the JSON object.`;
+
+function offlineShortcutActions(prompt) {
+  const p = prompt.toLowerCase();
+  const name = prompt.trim().slice(0, 80) || 'New Shortcut';
+  const actions = [{ type: 'shortcut_input', name: 'Shortcut Input', config: {}, description: 'Input received by this Shortcut' }];
+  if (/nói|speak|đọc|read/i.test(p)) {
+    actions.push({ type: 'speak_text', name: 'Speak Text', config: { text: '{{shortcut_input}}' }, description: 'Speaks the input aloud' });
+  } else if (/tóm tắt|summarize/i.test(p)) {
+    actions.push({ type: 'ask_ai', name: 'Ask AI', config: { prompt: 'Tóm tắt: {{shortcut_input}}', provider: 'default' }, description: 'Summarizes the input using AI' });
+    actions.push({ type: 'speak_text', name: 'Speak Text', config: { text: '{{aiResult}}' }, description: 'Speaks the AI summary' });
+  } else if (/thời tiết|weather/i.test(p)) {
+    actions.push({ type: 'http_request', name: 'HTTP Request', config: { method: 'GET', url: 'https://api.openweathermap.org/data/2.5/weather', body: '' }, description: 'Fetches weather data' });
+    actions.push({ type: 'speak_text', name: 'Speak Text', config: { text: '{{response}}' }, description: 'Speaks the weather' });
+  } else {
+    actions.push({ type: 'ask_ai', name: 'Ask AI', config: { prompt, provider: 'default' }, description: 'Processes the request with AI' });
+  }
+  return { name, description: prompt.trim().slice(0, 300) || 'A shortcut created from your request.', actions, generatedBy: 'offline-rules', usedAI: false };
+}
+
+export async function generateShortcutActions(prompt, runtime) {
+  if (runtime) {
+    let lastErr;
+    let userMsg = prompt;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const text = await complete(runtime, { system: ACTION_SYSTEM, messages: [{ role: 'user', content: userMsg }], json: true, maxTokens: 1500 });
+        const data = extractJson(text);
+        return {
+          name: String(data.name || '').trim().slice(0, 80) || 'New Shortcut',
+          description: String(data.description || '').slice(0, 300),
+          actions: Array.isArray(data.actions)
+            ? data.actions.map((a) => ({ type: String(a.type || 'text'), name: String(a.name || 'Action'), config: a.config || {}, description: String(a.description || '') }))
+            : [],
+          generatedBy: `ai:${runtime.id}:${runtime.model}`,
+          usedAI: true,
+        };
+      } catch (e) {
+        lastErr = e;
+        if (e instanceof SyntaxError) {
+          userMsg = `${prompt}\n\n(Your previous answer was not valid JSON. Reply with ONLY the JSON object.)`;
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw new Error(`AI returned invalid actions: ${lastErr?.message || 'unknown error'}`);
+  }
+  return offlineShortcutActions(prompt);
+}
