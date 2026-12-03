@@ -1,0 +1,35 @@
+# Render Blueprint — iPhone Smart Hub
+# Deploy GỘP frontend + backend thành 1 Web Service duy nhất:
+# server Express vừa chạy API vừa serve bản build của client (thư mục dist/).
+# Cách dùng: render.com → New → Blueprint → chọn repo này → điền các biến
+# có sync: false ở dashboard → Apply. Chi tiết từng bước: xem DEPLOY.md.
+services:
+  - type: web
+    name: iphone-smart-hub
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install && npm --prefix server install && npm run build
+    startCommand: NODE_ENV=production node server/src/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render tự sinh 1 lần và giữ nguyên qua các lần deploy,
+      # để phiên đăng nhập (JWT ký bằng secret này) không bị mất khi redeploy.
+      - key: APP_SECRET
+        generateValue: true
+      # Các biến dưới đây Nguyên tự điền ở Render dashboard (không commit giá trị thật).
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: iphone_smart_hub
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SEED_DEMO_DATA
+        value: "true"
+      # Không đặt PORT: Render tự cấp, server đã đọc process.env.PORT.
+      # PUBLIC_URL: sau lần deploy đầu, điền = URL onrender.com của service này
+      # rồi Manual Deploy lại 1 lần (xem DEPLOY.md).
