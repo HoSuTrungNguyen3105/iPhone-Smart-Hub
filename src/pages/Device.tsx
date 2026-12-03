@@ -78,7 +78,7 @@ export default function Device() {
   return (
     <>
       <PageHeader title="Device Connection" crumbs={[{ label: 'System' }, { label: 'Device Connection' }]}
-        subtitle="Facts this browser can actually see, plus the Shortcut/PWA steps that connect your iPhone. There is no server heartbeat in a client-only build."
+        subtitle="Facts this browser can actually see, plus the Shortcut/PWA steps that connect your iPhone."
         actions={<button className="btn btn-primary" onClick={testConnection}><RefreshCw size={15} /> Test connection</button>} />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -121,13 +121,13 @@ export default function Device() {
             </div>
             <div className="rounded-lg border border-line bg-raised/40 p-3 text-xs text-mute">
               <div className="flex items-center gap-1.5 text-ink"><CheckCircle2 size={13} className="text-good" /> Connected means “this browser opened the app”.</div>
-              <p className="mt-1">There is no server, so no heartbeat and no remote device list. Last connected: <b className="text-ink">{fmtDateTime(device.lastConnectedAt)}</b>.</p>
+              <p className="mt-1">The server does not poll your iPhone, so there is no heartbeat. Last connected: <b className="text-ink">{fmtDateTime(device.lastConnectedAt)}</b>.</p>
             </div>
           </div>
         </Panel>
 
         <Panel title={<span className="flex items-center gap-2"><Link2 size={15} />URL trigger for Shortcuts</span>} action={<Badge tone="warn">no webhook server</Badge>}>
-          <p className="text-sm text-mute">A Shortcut can open a URL. When that URL points at this app, the app opens and runs the workflow locally. This is the client-only replacement for an incoming webhook.</p>
+          <p className="text-sm text-mute">A Shortcut can open a URL. When that URL points at this app, the app opens and runs the workflow. The server also accepts real webhooks at POST /api/hooks/:workflowId.</p>
           <div className="mt-3">
             <Field label="Workflow">
               <select className="field" value={wfId} onChange={(e) => setWfId(e.target.value)}>
@@ -148,7 +148,7 @@ export default function Device() {
             <li>Turn off “Ask Before Running” where iOS allows it.</li>
           </ol>
           <div className="mt-3 rounded-lg border border-warn/30 bg-warn/10 p-2.5 text-xs text-warn">
-            <AlertTriangle size={13} className="mr-1 inline" /> The token is stored in this browser. Anyone with the URL can trigger the workflow. Regenerate it in API Configuration if it leaks.
+            <AlertTriangle size={13} className="mr-1 inline" /> The token is stored on the server. Anyone with the URL can trigger the workflow. Regenerate it in API Configuration if it leaks.
           </div>
         </Panel>
 

@@ -199,7 +199,7 @@ export default function Clipboard() {
               ))}
             </div>
             <div className="mt-3 flex items-center justify-between gap-3 border-t border-line/60 pt-3">
-              <div><div className="text-sm">Save results to local history</div><div className="text-xs text-mute">Off by default. History stays in this browser.</div></div>
+              <div><div className="text-sm">Save results to local history</div><div className="text-xs text-mute">Off by default. History is stored on the server.</div></div>
               <Switch checked={saveHistory} onChange={setSaveHistory} label="Save clipboard results" />
             </div>
           </Panel>
@@ -248,7 +248,7 @@ export default function Clipboard() {
       </div>
 
       <Confirm open={clear} title="Clear clipboard history?" message="All saved inputs and results will be removed from this browser." onCancel={() => setClear(false)}
-        onConfirm={() => { db.clear('clipboard'); setClear(false); toast('Clipboard history cleared'); }} />
+        onConfirm={async () => { await db.clear('clipboard'); setClear(false); toast('Clipboard history cleared'); }} />
     </>
   );
 }

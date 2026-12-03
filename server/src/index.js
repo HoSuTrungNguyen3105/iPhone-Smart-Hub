@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { createStore } from './store/index.js';
 import { seedIfNeeded } from './seed.js';
 import { buildApi } from './routes.js';
+import { envelope } from './envelope.js';
 
 export async function createApp() {
   const store = await createStore();
@@ -34,6 +35,7 @@ export async function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.text({ type: ['text/plain'], limit: '256kb' }));
 
+  app.use('/api', envelope);
   app.use('/api', buildApi(store));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

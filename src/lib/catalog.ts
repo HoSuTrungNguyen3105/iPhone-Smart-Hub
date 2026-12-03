@@ -56,7 +56,7 @@ export function defaultConfig(type: NodeType): Record<string, any> {
   }
 }
 
-/** Client-side feasibility check. There is no server; this is the authoritative classifier. */
+/** Feasibility check (mirrors the server-side classifier). */
 export function classify(n: Pick<WFNode, 'type' | 'config'>): SupportLevel {
   const c = n.config || {};
   switch (n.type) {

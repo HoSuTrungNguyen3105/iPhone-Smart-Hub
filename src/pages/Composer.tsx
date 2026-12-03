@@ -46,7 +46,7 @@ export default function Composer() {
   return (
     <>
       <PageHeader title="AI Action Composer" crumbs={[{ label: 'AI Center' }, { label: 'AI Action Composer' }]}
-        subtitle="Describe what you want in plain language. The composer splits it into steps, checks what iOS actually allows, and gives you an editable workflow. Keys stay in this browser and calls go directly to the provider." />
+        subtitle="Describe what you want in plain language. The composer splits it into steps, checks what iOS actually allows, and gives you an editable workflow. Calls go through the server to the provider you configured." />
 
       <section className="glass mb-5 rounded-xl p-4">
         <label className="label" htmlFor="prompt">Your request</label>

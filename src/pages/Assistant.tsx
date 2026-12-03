@@ -79,7 +79,7 @@ export default function Assistant() {
   return (
     <>
       <PageHeader title="AI Assistant" crumbs={[{ label: 'AI Center' }, { label: 'AI Assistant' }]}
-        subtitle="Chats are stored in this browser. Messages go directly to the provider you configured; there is no server proxy."
+        subtitle="Chats are stored on the server (MongoDB). Messages are sent through the server to the provider you configured."
         actions={<button className="btn md:hidden" onClick={() => setListOpen((o) => !o)}><PanelLeft size={15} /> History</button>} />
       <div className="glass grid h-[calc(100dvh-13rem)] min-h-[420px] overflow-hidden rounded-xl md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className={cx('flex min-h-0 flex-col border-r border-line/70 md:flex', listOpen ? 'flex' : 'hidden')}>

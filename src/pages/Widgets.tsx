@@ -35,8 +35,7 @@ export default function Widgets() {
       changed = true;
     }
     if (changed) {
-      db.data.widgets = keep;
-      db.save();
+      db.replaceCollection('widgets', keep);
     }
   }, []);
 
@@ -51,8 +50,7 @@ export default function Widgets() {
     const existing = db.widgets.find((w) => w.type === type);
     if (existing) return existing;
     const doc: WidgetConfig = { id: `w-${type}`, type, size: 'md', visible: false, order: Math.max(-1, ...db.widgets.map((w) => w.order)) + 1 };
-    db.data.widgets.push(doc);
-    db.save();
+    db.insert('widgets', doc);
     return doc;
   };
 
@@ -73,20 +71,18 @@ export default function Widgets() {
     const j = i + dir;
     if (i < 0 || j < 0 || j >= list.length) return;
     const a = list[i], b = list[j];
-    db.data.widgets = db.widgets.map((w) => {
+    const swapped = db.widgets.map((w) => {
       if (w.id === a.id) return { ...w, order: b.order };
       if (w.id === b.id) return { ...w, order: a.order };
       return w;
     });
     // Normalize to avoid duplicate order values after swaps.
-    const sorted = [...db.data.widgets].sort((x, y) => x.order - y.order);
-    sorted.forEach((w, idx) => { w.order = idx; });
-    db.save();
+    const sorted = [...swapped].sort((x, y) => x.order - y.order).map((w, idx) => ({ ...w, order: idx }));
+    db.replaceCollection('widgets', sorted);
   };
 
   const reset = () => {
-    db.data.widgets = defaultWidgets();
-    db.save();
+    db.replaceCollection('widgets', defaultWidgets());
     db.log('widget.reset', 'Reset the widget board to the default layout');
     toast('Widget board reset');
   };
@@ -94,7 +90,7 @@ export default function Widgets() {
   return (
     <>
       <PageHeader title="Widget Builder" crumbs={[{ label: 'Personal tools' }, { label: 'Widget Builder' }]}
-        subtitle="Choose what appears on your dashboard, resize cards and change their order. Layout is saved in this browser."
+        subtitle="Choose what appears on your dashboard, resize cards and change their order. Layout is saved on the server."
         actions={<button className="btn" onClick={reset}><RotateCcw size={15} /> Reset defaults</button>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-info/30 bg-info/10 px-3.5 py-2.5 text-sm text-info">

@@ -7,7 +7,7 @@ import { config } from './config.js';
 import { jwtSecret, safeEqual, uid, encryptSecret, randomToken } from './crypto.js';
 import { NODE_TYPES, SUPPORT_LABELS, SUPPORT_LEVELS, classify, TRIGGER_KINDS } from './catalog.js';
 import { PROVIDER_CATALOG, defaultProviderDoc, resolveRuntime, complete } from './ai/providers.js';
-import { generateWorkflow, generateShortcut, analyze } from './ai/planner.js';
+import { generateWorkflow, generateShortcut, generateShortcutActions, analyze } from './ai/planner.js';
 import { executeWorkflow } from './executor.js';
 
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -84,6 +84,8 @@ const SettingsIn = z.object({
   timezone: z.string().max(60).optional(),
   defaultProvider: z.string().max(40).optional(),
   liveAIInDemo: z.boolean().optional(),
+  liveHttpInRuns: z.boolean().optional(),
+  browserNotifications: z.boolean().optional(),
   displayName: z.string().trim().min(1).max(40).optional(),
 });
 
@@ -126,7 +128,7 @@ export function buildApi(store) {
       const entry = PROVIDER_CATALOG.find((p) => p.id === id);
       if (!entry) continue;
       const doc = await store.get('providers', id);
-      if (entry.kind !== 'ollama' && !doc?.enabled && !process.env[entry.envKey]) continue;
+      if (!doc?.enabled && !process.env[entry.envKey]) continue;
       const rt = resolveRuntime(entry, doc);
       if ((entry.kind === 'ollama' ? (rt.baseUrl && rt.model) : (rt.apiKey && rt.baseUrl && rt.model))) return rt;
       if (id === requestedId) throw new HttpError(400, `Provider "${entry.name}" is not fully configured (key, base URL and model are required).`);
@@ -425,6 +427,55 @@ export function buildApi(store) {
       res.json(analyze(wf, `${config.publicUrl}/api/hooks/${req.body.workflowId || '<WORKFLOW_ID>'}`));
     }),
   );
+  api.post(
+    '/ai/complete',
+    h(async (req, res) => {
+      const { prompt, system, providerId, maxTokens, json } = z
+        .object({ prompt: z.string().trim().min(1).max(20000), system: z.string().max(4000).optional(), providerId: z.string().optional(), maxTokens: z.number().int().min(1).max(8000).optional(), json: z.boolean().optional() })
+        .parse(req.body);
+      const runtime = await pickRuntime(providerId);
+      if (!runtime) throw new HttpError(400, 'No AI provider is connected. Add a provider key on the server (AI Integrations) or set one in .env, then try again.');
+      try {
+        const text = await complete(runtime, { system: system || '', messages: [{ role: 'user', content: prompt }], maxTokens: maxTokens || 1200, json: !!json });
+        await trackUsage(runtime.id, 'ai-complete', true);
+        res.json({ text, provider: runtime.id, model: runtime.model, usedAI: true });
+      } catch (e) {
+        await trackUsage(runtime.id, 'ai-complete', false);
+        throw new HttpError(502, e.message);
+      }
+    }),
+  );
+  api.post(
+    '/ai/compose-shortcut',
+    h(async (req, res) => {
+      const { prompt, providerId, modelId } = z.object({ prompt: z.string().trim().min(3).max(2000), providerId: z.string().optional(), modelId: z.string().optional() }).parse(req.body);
+      const runtime = await pickRuntime(providerId);
+      if (modelId && runtime) runtime.model = modelId;
+      let result;
+      try {
+        result = await generateShortcutActions(prompt, runtime);
+      } catch (e) {
+        if (runtime) await trackUsage(runtime.id, 'generate-shortcut', false);
+        throw new HttpError(502, e.message);
+      }
+      if (runtime) await trackUsage(runtime.id, 'generate-shortcut', true);
+      await log('ai.compose-shortcut', `Composed shortcut actions (${result.generatedBy})`, { prompt: prompt.slice(0, 120) });
+      const actions = (result.actions || []).map((a) => ({
+        id: `action_${uid().slice(0, 10)}`,
+        type: a.type || 'text',
+        name: a.name || 'Action',
+        icon: 'Sparkles',
+        color: '167 139 250',
+        config: a.config || {},
+        inputs: {},
+        outputs: {},
+        position: { x: 0, y: 0 },
+        description: a.description || '',
+        compatibility: 'api',
+      }));
+      res.json({ text: result.description || `Generated ${actions.length} actions for: ${result.name}`, actions, provider: runtime ? runtime.id : 'offline', model: runtime ? runtime.model : 'offline-rules', shortcut: { name: result.name, description: result.description } });
+    }),
+  );
 
   /* ---------------------------- assistant ---------------------------- */
   const CHAT_SYSTEM = `You are the AI Assistant inside "iPhone Smart Hub", an admin dashboard for people who automate their iPhone.
@@ -580,12 +631,84 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
     }),
   );
 
+  /* ------------------- generic collections + docs ------------------- */
+  // Các loại dữ liệu dạng danh sách chưa có route riêng (notes, tasks,
+  // triggers, clipboard, vault, widgets) đi qua một cửa chung này.
+  const GENERIC_COLS = ['notes', 'tasks', 'triggers', 'clipboard', 'vault', 'widgets', 'executions', 'activities', 'usage', 'conversations'];
+  const ItemIn = z.object({ id: z.string().min(1).max(80) }).passthrough();
+  api.get(
+    '/collections/:name',
+    h(async (req, res) => {
+      if (!GENERIC_COLS.includes(req.params.name)) throw notFound('Collection');
+      res.json(await store.list(req.params.name));
+    }),
+  );
+  api.post(
+    '/collections/:name',
+    h(async (req, res) => {
+      if (!GENERIC_COLS.includes(req.params.name)) throw notFound('Collection');
+      const doc = ItemIn.parse(req.body);
+      if (await store.get(req.params.name, doc.id)) throw new HttpError(409, 'Item already exists');
+      await store.insert(req.params.name, doc);
+      res.status(201).json(doc);
+    }),
+  );
+  api.put(
+    '/collections/:name/:id',
+    h(async (req, res) => {
+      if (!GENERIC_COLS.includes(req.params.name)) throw notFound('Collection');
+      const body = z.object({}).passthrough().parse(req.body || {});
+      const doc = (await store.update(req.params.name, req.params.id, body)) || (await store.insert(req.params.name, { ...body, id: req.params.id }));
+      res.json(doc);
+    }),
+  );
+  api.delete(
+    '/collections/:name/:id',
+    h(async (req, res) => {
+      if (!GENERIC_COLS.includes(req.params.name)) throw notFound('Collection');
+      if (!(await store.remove(req.params.name, req.params.id))) throw notFound('Item');
+      res.json({ ok: true });
+    }),
+  );
+  api.get('/device', h(async (req, res) => res.json((await store.getDoc('device')) || { name: '', lastConnectedAt: null, notes: '' })));
+  api.put(
+    '/device',
+    h(async (req, res) => {
+      const body = z.object({ name: z.string().max(60).optional(), notes: z.string().max(1000).optional(), lastConnectedAt: z.string().nullable().optional() }).parse(req.body);
+      const next = { ...((await store.getDoc('device')) || { name: '', lastConnectedAt: null, notes: '' }), ...body };
+      await store.setDoc('device', next);
+      res.json(next);
+    }),
+  );
+
+  /** Toàn bộ dữ liệu nghiệp vụ trong một lần gọi — client nạp lúc mở app. */
+  const ALL_COLS = ['shortcuts', 'workflows', 'executions', 'activities', 'usage', 'conversations', 'triggers', 'notes', 'tasks', 'clipboard', 'vault', 'widgets'];
+  api.get(
+    '/bootstrap',
+    h(async (req, res) => {
+      const out = { settings: await getSettings(), device: (await store.getDoc('device')) || { name: '', lastConnectedAt: null, notes: '' }, vaultCheck: await store.getDoc('vaultCheck') };
+      const meta = (await store.getDoc('meta')) || {};
+      out.runToken = meta.hookToken || '';
+      for (const c of ALL_COLS) out[c] = await store.list(c);
+      out.providers = (await store.list('providers')).map(({ apiKeyEnc, ...rest }) => rest);
+      res.json(out);
+    }),
+  );
+  api.put(
+    '/vault-check',
+    h(async (req, res) => {
+      const body = z.object({}).passthrough().nullable().parse(req.body ?? null);
+      await store.setDoc('vaultCheck', body);
+      res.json(body ?? {});
+    }),
+  );
+
   /* ------------------------------ data ------------------------------ */
   api.get(
     '/data/export',
     h(async (req, res) => {
-      const out = { format: 'iphone-smart-hub/export@1', exportedAt: now(), settings: await getSettings() };
-      for (const c of ['shortcuts', 'workflows', 'executions', 'activities', 'conversations']) out[c] = await store.list(c);
+      const out = { format: 'iphone-smart-hub/export@2', mode: 'server', exportedAt: now(), settings: await getSettings(), device: (await store.getDoc('device')) || { name: '', lastConnectedAt: null, notes: '' }, vaultCheck: await store.getDoc('vaultCheck') };
+      for (const c of ALL_COLS) out[c] = await store.list(c);
       // providers: never export keys
       out.providers = (await Promise.all(PROVIDER_CATALOG.map(providerView))).map(({ id, name, model, baseUrl, enabled }) => ({ id, name, model, baseUrl, enabled }));
       res.setHeader('content-disposition', 'attachment; filename="iphone-smart-hub-export.json"');
@@ -593,13 +716,67 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
     }),
   );
   api.post(
+    '/data/import',
+    h(async (req, res) => {
+      const raw = req.body;
+      if (!raw || typeof raw !== 'object') throw new HttpError(400, 'Not a valid backup file');
+      const imported = {};
+      for (const c of ALL_COLS) {
+        if (!Array.isArray(raw[c])) continue;
+        let n = 0;
+        for (const item of raw[c]) {
+          if (!item || typeof item !== 'object' || !item.id) continue;
+          if (await store.get(c, item.id)) await store.update(c, item.id, item);
+          else await store.insert(c, item);
+          n++;
+        }
+        imported[c] = n;
+      }
+      if (raw.settings && typeof raw.settings === 'object') await store.setDoc('settings', { ...(await getSettings()), ...raw.settings });
+      if (raw.device && typeof raw.device === 'object') await store.setDoc('device', raw.device);
+      if (raw.vaultCheck && typeof raw.vaultCheck === 'object') await store.setDoc('vaultCheck', raw.vaultCheck);
+      if (Array.isArray(raw.providers)) {
+        for (const p of raw.providers) {
+          if (!p || typeof p !== 'object' || !p.id) continue;
+          const cur = await store.get('providers', p.id);
+          if (!cur) continue;
+          const { id, name, model, baseUrl, enabled } = p;
+          await store.update('providers', p.id, { name: name ?? cur.name, model: model ?? cur.model, baseUrl: baseUrl ?? cur.baseUrl, enabled: enabled ?? cur.enabled });
+        }
+      }
+      await log('data.import', `Imported backup (${Object.values(imported).reduce((a, b) => a + b, 0)} records)`, imported);
+      res.json({ imported });
+    }),
+  );
+  api.post(
+    '/data/reset',
+    h(async (req, res) => {
+      for (const c of [...ALL_COLS, 'providers']) await store.removeWhere(c);
+      await store.setDoc('settings', null).catch(() => {});
+      await store.setDoc('meta', {});
+      await store.setDoc('device', null).catch(() => {});
+      await store.setDoc('vaultCheck', null).catch(() => {});
+      const { seedIfNeeded } = await import('./seed.js');
+      await seedIfNeeded(store, { seedDemo: config.seedDemo });
+      await log('data.reset', 'Workspace reset to a fresh seed');
+      res.json({ ok: true });
+    }),
+  );
+  api.post(
     '/data/clear',
     h(async (req, res) => {
-      const { target } = z.object({ target: z.enum(['history', 'demo', 'activities', 'conversations']) }).parse(req.body);
+      const { target } = z.object({ target: z.enum(['history', 'demo', 'activities', 'conversations', 'clipboard', 'notes', 'tasks', 'vault']) }).parse(req.body);
       const removed = {};
       if (target === 'history') removed.executions = await store.removeWhere('executions');
       if (target === 'activities') removed.activities = await store.removeWhere('activities');
       if (target === 'conversations') removed.conversations = await store.removeWhere('conversations');
+      if (target === 'clipboard') removed.clipboard = await store.removeWhere('clipboard');
+      if (target === 'notes') removed.notes = await store.removeWhere('notes');
+      if (target === 'tasks') removed.tasks = await store.removeWhere('tasks');
+      if (target === 'vault') {
+        removed.vault = await store.removeWhere('vault');
+        await store.setDoc('vaultCheck', null);
+      }
       if (target === 'demo') {
         for (const c of ['shortcuts', 'workflows', 'executions', 'activities', 'usage', 'conversations']) removed[c] = await store.removeWhere(c, { source: 'demo' });
       }
@@ -655,7 +832,7 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
       const k = key(Date.now() - i * 86400000);
       if (!idx.has(k)) {
         idx.set(k, days.length);
-        days.push({ date: k, aiRequests: 0, execSuccess: 0, execFailed: 0, shortcutRuns: 0 });
+        days.push({ date: k, aiRequests: 0, execSuccess: 0, execFailed: 0, shortcutRuns: 0, tasksCompleted: 0 });
       }
     }
     const since = Date.now() - range * 86400000;
@@ -683,6 +860,14 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
       const name = a.meta?.name || 'Unknown';
       usage.set(name, (usage.get(name) || 0) + 1);
       if (a.source === 'demo') demo.shortcutRuns++;
+    }
+    for (const t of await store.list('tasks')) {
+      if (t.status !== 'done' || !t.completedAt) continue;
+      const i = idx.get(key(t.completedAt));
+      if (i !== undefined) {
+        days[i].tasksCompleted++;
+        if (t.source === 'demo') demo.tasksCompleted = (demo.tasksCompleted || 0) + 1;
+      }
     }
     const shortcutUsage = [...usage.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8);
     return { range, timezone: tz, days, shortcutUsage, demo, hasDemo: Object.values(demo).some((n) => n > 0) };

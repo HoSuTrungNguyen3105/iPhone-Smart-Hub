@@ -89,7 +89,7 @@ export default function Integrations() {
             <Field label="Model"><input className="field font-mono" list="models" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /><datalist id="models">{edit.suggestions.map((m) => <option key={m} value={m} />)}</datalist></Field>
             <Field label="Base URL" hint={edit.id === 'custom' ? 'Any OpenAI-compatible endpoint, e.g. https://host/v1. Useful when a provider blocks browser CORS.' : 'Change only for proxies. The browser calls this URL directly.'}><input className="field font-mono text-xs" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://…" /></Field>
             <div className="rounded-md border border-line bg-raised/40 p-2.5 text-xs text-mute">
-              Model and base URL are still editable here and are saved in this browser. Only the API key moved to <code>.env</code>.
+              Model and base URL are still editable here and are saved on the server. API keys live in the server <code>.env</code> or encrypted provider storage.
             </div>
           </form>
         )}

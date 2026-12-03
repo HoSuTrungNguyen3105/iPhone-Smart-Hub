@@ -57,5 +57,5 @@ export const config = {
   seedDemo: (env.SEED_DEMO_DATA ?? 'true') !== 'false',
   secret: resolveSecret(),
   admin: { email: adminEmail, password: adminPassword, hash: env.ADMIN_PASSWORD_HASH || '' },
-  clientDist: path.join(ROOT, 'client', 'dist'),
+  clientDist: path.join(ROOT, 'dist'),
 };
