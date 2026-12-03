@@ -533,3 +533,39 @@ test('shortcut actions field round-trips through CRUD and is validated', async (
 
   assert.equal((await api('DELETE', `/shortcuts/${c.json.id}`)).status, 200);
 });
+
+test('shortcuts: DELETE /shortcuts deletes all, reports count, empty is a no-op', async () => {
+  const a = await api('POST', '/shortcuts', { name: 'Bulk Delete A', category: 'Test' });
+  const b = await api('POST', '/shortcuts', { name: 'Bulk Delete B', category: 'Test' });
+  assert.equal(a.status, 201);
+  assert.equal(b.status, 201);
+
+  const before = (await api('GET', '/shortcuts')).json;
+  assert.ok(before.length >= 2);
+
+  // Shortcuts are one shared workspace list: a second signed-in user sees
+  // the same shortcuts (there is no per-user ownership in the data model).
+  const reg = await api('POST', '/auth/register', { name: 'Bulk Peer', email: 'bulkpeer@test.local', password: 'secret1', role: 'user' }, { noAuth: true });
+  assert.equal(reg.status, 201);
+  const peer = asUser(sessionOf(reg));
+  const peerList = await api('GET', '/shortcuts', undefined, peer);
+  assert.equal(peerList.status, 200);
+  assert.equal(peerList.json.length, before.length);
+
+  // Unauthenticated callers cannot wipe the list.
+  assert.equal((await api('DELETE', '/shortcuts', undefined, { noAuth: true })).status, 401);
+
+  const del = await api('DELETE', '/shortcuts');
+  assert.equal(del.status, 200);
+  assert.equal(del.env.status, true);
+  assert.equal(del.env.code, 200);
+  assert.equal(del.env.msg, 'success');
+  assert.equal(del.json.deleted, before.length);
+  assert.deepEqual((await api('GET', '/shortcuts')).json, []);
+  assert.deepEqual((await api('GET', '/shortcuts', undefined, peer)).json, []);
+
+  // Deleting an already-empty list succeeds and reports 0.
+  const again = await api('DELETE', '/shortcuts');
+  assert.equal(again.status, 200);
+  assert.equal(again.json.deleted, 0);
+});

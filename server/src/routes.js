@@ -419,6 +419,18 @@ export function buildApi(store) {
       res.json({ ok: true });
     }),
   );
+  // Bulk delete: removes every shortcut in the workspace and reports how
+  // many. Shortcuts live in one shared workspace store (no per-user
+  // ownership in the data model — GET /shortcuts shows the same list to
+  // every signed-in user), so this clears exactly the list the caller sees.
+  api.delete(
+    '/shortcuts',
+    h(async (req, res) => {
+      const deleted = await store.removeWhere('shortcuts');
+      await log('shortcut.deleteAll', `Deleted all shortcuts (${deleted})`);
+      res.json({ deleted });
+    }),
+  );
 
   /* ----------------------------- workflows ---------------------------- */
   api.get('/workflows', h(async (req, res) => res.json((await store.list('workflows')).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))));
