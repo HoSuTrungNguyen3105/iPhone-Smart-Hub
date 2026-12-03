@@ -46,6 +46,7 @@ export default function Settings() {
   }, [meta, confirm]);
 
   if (!settings) return null;
+  const isAdmin = user?.role === 'admin';
   const patch = async (p: Parameters<typeof saveSettings>[0]) => { try { await saveSettings(p); toast('Saved'); } catch (e: any) { toast(e.message, 'err'); } };
   const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast('Copied'), () => toast('Copy failed', 'err'));
 
@@ -137,14 +138,18 @@ export default function Settings() {
         {tab === 'security' && (
           <>
             <Panel title={<span className="flex items-center gap-2"><KeyRound size={15} />Trigger URL token</span>}>
+              {!isAdmin ? (
+                <p className="text-sm text-mute">Chỉ dành cho Admin — token webhook và nút tạo lại token chỉ Admin mới xem và dùng được.</p>
+              ) : (<>
               <p className="mb-3 text-sm text-mute">Shortcuts open <code className="kbd">{hook.data?.urlTemplate || '…?run={workflowId}&token=…'}</code>. The app checks the token, then runs the workflow. The same token protects the server webhook <code className="kbd">POST /api/hooks/:workflowId</code>.</p>
               <div className="flex gap-2"><input readOnly className="field font-mono text-xs" value={hook.data?.token ?? ''} onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => hook.data && copy(hook.data.token)} aria-label="Copy"><Copy size={15} /></button></div>
               <button className="btn btn-danger btn-sm mt-3" onClick={async () => { await api.post('/settings/hook/regenerate'); hook.reload(); toast('Token regenerated; update your Shortcuts'); }}><RefreshCw size={13} /> Regenerate</button>
               <p className="mt-4 text-xs text-mute">Treat the token like a password. It is stored on the server and is not exported with backups.</p>
+              </>)}
             </Panel>
 
             <Panel title={<span className="flex items-center gap-2"><Lock size={15} />Account</span>}>
-              <p className="mb-3 text-sm text-mute">Sign-in is handled by the server with the admin account from the server <code className="kbd">.env</code> (<code className="kbd">ADMIN_EMAIL</code> / <code className="kbd">ADMIN_PASSWORD</code>). The old local passcode no longer exists — change the password in .env and restart the server to rotate it.</p>
+              <p className="mb-3 text-sm text-mute">Sign-in is handled by the server. Accounts are created on the sign-in page (Đăng kí) and every account has a role — <b>Admin</b> or <b>User</b> (shown next to your name in the sidebar; you are signed in as <b>{user?.email}</b>, role <b>{user?.role === 'admin' ? 'Admin' : 'User'}</b>). The built-in admin account from the server <code className="kbd">.env</code> (<code className="kbd">ADMIN_EMAIL</code> / <code className="kbd">ADMIN_PASSWORD</code>) always has the Admin role. The old local passcode no longer exists.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn" onClick={() => logout()}><Lock size={14} /> Sign out</button>
               </div>
@@ -164,8 +169,11 @@ export default function Settings() {
         {tab === 'data' && (
           <Panel title="Data management">
             <div className="space-y-3">
+              {!isAdmin && (
+                <div className="rounded-lg border border-info/30 bg-info/10 p-3 text-xs text-info">Chỉ dành cho Admin — các thao tác quản trị (Import backup, Reset everything) đã bị khoá với tài khoản Người dùng.</div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2"><div><div className="text-sm font-medium">Export all data</div><div className="text-xs text-mute">JSON backup. API keys and the passcode hash are excluded.</div></div><button className="btn" onClick={exportAll}><Download size={15} /> Export</button></div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-3"><div><div className="text-sm font-medium">Import a backup</div><div className="text-xs text-mute">Merges records by id; existing records with the same id are updated.</div></div><button className="btn" onClick={() => fileRef.current?.click()}><Upload size={15} /> Import</button><input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importBackup(f); }} /></div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-3"><div><div className="text-sm font-medium">Import a backup</div><div className="text-xs text-mute">Merges records by id; existing records with the same id are updated.{!isAdmin && ' (Admin only)'}</div></div><button className="btn" disabled={!isAdmin} onClick={() => fileRef.current?.click()}><Upload size={15} /> Import</button><input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importBackup(f); }} /></div>
               <div className="border-t border-line/60 pt-3">
                 <div className="flex items-center gap-2 text-sm"><HardDrive size={14} /> Storage used: <b>{bytesLabel(storage.bytes)}</b>{storage.quota ? <span className="text-xs text-mute">of ~{bytesLabel(storage.quota)} quota</span> : null}</div>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-line/60"><div className="h-full rounded-full bg-accent" style={{ width: `${storage.quota ? Math.max(2, Math.min(100, Math.round(((storage.usage || storage.bytes) / storage.quota) * 100))) : 2}%` }} /></div>
@@ -178,7 +186,7 @@ export default function Settings() {
               ))}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-3">
                 <div><div className="text-sm font-medium text-bad">Reset everything</div><div className="text-xs text-mute">Clears all records and settings on the server and re-seeds a fresh workspace.</div></div>
-                <button className="btn btn-danger" onClick={() => setConfirm('reset')}><Trash2 size={15} /> Reset all</button>
+                <button className="btn btn-danger" disabled={!isAdmin} onClick={() => setConfirm('reset')}><Trash2 size={15} /> Reset all</button>
               </div>
             </div>
           </Panel>

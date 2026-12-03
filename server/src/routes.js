@@ -140,20 +140,74 @@ export function buildApi(store) {
   api.get('/health', (req, res) => res.json({ ok: true, storage: store.kind, time: now() }));
 
   const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts, try again later.' } });
+  const registerLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts, try again later.' } });
   const adminHash = config.admin.hash || bcrypt.hashSync(config.admin.password, 12);
+
+  /* ---- registered users (logical `users` → meta collection, type='user') ---- */
+  const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, createdAt: u.createdAt, updatedAt: u.updatedAt });
+  const findUserByEmail = async (email) => (await store.list('users')).find((u) => u.email === email) || null;
+  const issueSession = (res, account) => {
+    const payload = { sub: account.email, name: account.name, role: account.role };
+    if (account.id) payload.uid = account.id;
+    const token = jwt.sign(payload, jwtSecret, { expiresIn: '7d' });
+    res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 7 * 86400000, path: '/' });
+  };
+
+  const RegisterIn = z.object({
+    name: z.string().trim().max(60).optional().default(''),
+    email: z.string().trim().email('Invalid email address').max(200),
+    password: z.string().min(6, 'Password must be at least 6 characters').max(200),
+    role: z.enum(['admin', 'user']).optional().default('user'),
+  });
+
+  api.post(
+    '/auth/register',
+    registerLimiter,
+    h(async (req, res) => {
+      const body = RegisterIn.parse(req.body);
+      const email = body.email.trim().toLowerCase();
+      // Email phải là duy nhất: không trùng user đã đăng kí, không trùng tài khoản admin trong .env
+      if (safeEqual(email, config.admin.email) || (await findUserByEmail(email))) {
+        throw new HttpError(409, 'Email is already registered');
+      }
+      const ts = now();
+      const user = {
+        id: uid(),
+        type: 'user',
+        email,
+        name: body.name || email.split('@')[0],
+        role: body.role, // người đăng kí tự chọn role — chọn admin là có quyền admin ngay (app cá nhân)
+        passwordHash: await bcrypt.hash(body.password, 12),
+        createdAt: ts,
+        updatedAt: ts,
+      };
+      await store.insert('users', user);
+      issueSession(res, user); // đăng kí xong tự đăng nhập luôn
+      await log('auth.register', `Registered ${email} (${user.role})`);
+      res.status(201).json({ email: user.email, name: user.name, role: user.role });
+    }),
+  );
 
   api.post(
     '/auth/login',
     loginLimiter,
     h(async (req, res) => {
       const { email, password } = z.object({ email: z.string().max(200), password: z.string().max(200) }).parse(req.body);
-      const okEmail = safeEqual(email.trim().toLowerCase(), config.admin.email);
+      const em = email.trim().toLowerCase();
+      // Ưu tiên tài khoản đã đăng kí trong store; không có mới fallback admin trong .env
+      const user = await findUserByEmail(em);
+      if (user) {
+        if (!(await bcrypt.compare(password, user.passwordHash))) throw new HttpError(401, 'Invalid email or password');
+        issueSession(res, user);
+        await log('auth.login', 'Signed in');
+        return res.json({ email: user.email, name: user.name, role: user.role });
+      }
+      const okEmail = safeEqual(em, config.admin.email);
       const okPass = await bcrypt.compare(password, adminHash); // always run to keep timing similar
       if (!okEmail || !okPass) throw new HttpError(401, 'Invalid email or password');
-      const token = jwt.sign({ sub: config.admin.email }, jwtSecret, { expiresIn: '7d' });
-      res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 7 * 86400000, path: '/' });
+      issueSession(res, { email: config.admin.email, name: 'Admin', role: 'admin' });
       await log('auth.login', 'Signed in');
-      res.json({ email: config.admin.email });
+      res.json({ email: config.admin.email, name: 'Admin', role: 'admin' });
     }),
   );
   api.post('/auth/logout', (req, res) => {
@@ -187,13 +241,60 @@ export function buildApi(store) {
       const t = req.cookies?.[COOKIE];
       if (!t) throw new Error('no token');
       req.user = jwt.verify(t, jwtSecret);
+      // Token cũ (trước khi có role) của tài khoản admin .env vẫn được coi là admin
+      if (!req.user.role && req.user.sub === config.admin.email) req.user.role = 'admin';
+      if (!req.user.name && req.user.role === 'admin') req.user.name = 'Admin';
       next();
     } catch {
       res.status(401).json({ error: 'Not authenticated' });
     }
   };
-  api.get('/auth/me', requireAuth, async (req, res) => res.json({ email: req.user.sub }));
+  const requireAdmin = (req, res, next) => {
+    if (req.user?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+    next();
+  };
+  api.get('/auth/me', requireAuth, h(async (req, res) => {
+    if (req.user.uid) {
+      const u = await store.get('users', req.user.uid);
+      if (u) return res.json({ email: u.email, name: u.name, role: u.role });
+    }
+    res.json({ email: req.user.sub, name: req.user.name || 'Admin', role: req.user.role || 'user' });
+  }));
   api.use(requireAuth);
+
+  /* ------------------------------ users ------------------------------ */
+  api.get(
+    '/users',
+    requireAdmin,
+    h(async (req, res) => {
+      const users = (await store.list('users')).map(publicUser).sort((a, b) => a.email.localeCompare(b.email));
+      res.json(users);
+    }),
+  );
+  api.patch(
+    '/users/:id/role',
+    requireAdmin,
+    h(async (req, res) => {
+      const { role } = z.object({ role: z.enum(['admin', 'user']) }).parse(req.body);
+      const u = await store.get('users', req.params.id);
+      if (!u) throw notFound('User');
+      const next = await store.update('users', u.id, { role, updatedAt: now() });
+      await log('user.role', `Set role of ${u.email} to ${role}`, { id: u.id });
+      res.json(publicUser(next || { ...u, role }));
+    }),
+  );
+  api.delete(
+    '/users/:id',
+    requireAdmin,
+    h(async (req, res) => {
+      const u = await store.get('users', req.params.id);
+      if (!u) throw notFound('User');
+      if (req.user.uid && req.user.uid === u.id) throw new HttpError(400, 'You cannot delete your own account');
+      await store.remove('users', u.id);
+      await log('user.delete', `Deleted user ${u.email}`, { id: u.id });
+      res.json({ ok: true });
+    }),
+  );
 
   /* ------------------------------- meta ------------------------------- */
   api.get(
@@ -547,6 +648,7 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
   api.get('/providers', h(async (req, res) => res.json(await Promise.all(PROVIDER_CATALOG.map(providerView)))));
   api.put(
     '/providers/:id',
+    requireAdmin,
     h(async (req, res) => {
       const entry = PROVIDER_CATALOG.find((p) => p.id === req.params.id);
       if (!entry) throw notFound('Provider');
@@ -571,6 +673,7 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
   );
   api.post(
     '/providers/:id/test',
+    requireAdmin,
     h(async (req, res) => {
       const entry = PROVIDER_CATALOG.find((p) => p.id === req.params.id);
       if (!entry) throw notFound('Provider');
@@ -622,6 +725,7 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
   );
   api.post(
     '/settings/hook/regenerate',
+    requireAdmin,
     h(async (req, res) => {
       const meta = (await store.getDoc('meta')) || {};
       meta.hookToken = randomToken(24);
@@ -717,6 +821,7 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
   );
   api.post(
     '/data/import',
+    requireAdmin,
     h(async (req, res) => {
       const raw = req.body;
       if (!raw || typeof raw !== 'object') throw new HttpError(400, 'Not a valid backup file');
@@ -750,6 +855,7 @@ Be honest about iOS limits: a website/PWA cannot read the battery continuously, 
   );
   api.post(
     '/data/reset',
+    requireAdmin,
     h(async (req, res) => {
       for (const c of [...ALL_COLS, 'providers']) await store.removeWhere(c);
       await store.setDoc('settings', null).catch(() => {});

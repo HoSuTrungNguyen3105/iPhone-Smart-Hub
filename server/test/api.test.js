@@ -340,3 +340,103 @@ test('generic collections + device + bootstrap + data import round-trip', async 
   assert.equal((await api('DELETE', `/collections/notes/${note.id}`)).status, 200);
   assert.equal((await api('DELETE', `/collections/notes/${note.id}`)).status, 404);
 });
+
+const sessionOf = (r) => (r.res.headers.get('set-cookie') || '').split(';')[0];
+const asUser = (cookieHeader) => ({ headers: { cookie: cookieHeader } });
+
+test('auth: register user (role user), duplicate 409, login again, admin-only routes 403', async () => {
+  const reg = await api('POST', '/auth/register', { name: 'Test User', email: 'user1@test.local', password: 'secret1', role: 'user' }, { noAuth: true });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.env.status, true);
+  assert.equal(reg.env.code, 201);
+  assert.equal(reg.json.email, 'user1@test.local');
+  assert.equal(reg.json.name, 'Test User');
+  assert.equal(reg.json.role, 'user');
+  assert.equal('passwordHash' in reg.json, false);
+  const userCookie = sessionOf(reg); // đăng kí xong tự đăng nhập luôn
+  assert.match(userCookie, /^ish_session=/);
+
+  const me = await api('GET', '/auth/me', undefined, asUser(userCookie));
+  assert.equal(me.status, 200);
+  assert.equal(me.json.role, 'user');
+  assert.equal(me.json.name, 'Test User');
+
+  // route thường vẫn dùng được với role user
+  assert.equal((await api('GET', '/shortcuts', undefined, asUser(userCookie))).status, 200);
+
+  // route quản trị bị chặn 403 đúng envelope
+  for (const [method, url, body] of [
+    ['POST', '/data/reset', {}],
+    ['POST', '/data/import', {}],
+    ['PUT', '/providers/openai', { model: 'x' }],
+    ['POST', '/providers/openai/test', {}],
+    ['POST', '/settings/hook/regenerate', {}],
+    ['GET', '/users', undefined],
+  ]) {
+    const r = await api(method, url, body, asUser(userCookie));
+    assert.equal(r.status, 403, `${method} ${url}`);
+    assert.equal(r.env.status, false);
+    assert.equal(r.env.code, 403);
+    assert.deepEqual(r.env.data, []);
+  }
+
+  // email trùng (không phân biệt hoa thường) → 409 envelope
+  const dup = await api('POST', '/auth/register', { email: 'USER1@test.local', password: 'secret2' }, { noAuth: true });
+  assert.equal(dup.status, 409);
+  assert.equal(dup.env.status, false);
+  assert.equal(dup.env.code, 409);
+  assert.deepEqual(dup.env.data, []);
+  // email trùng tài khoản admin trong .env → 409
+  assert.equal((await api('POST', '/auth/register', { email: 'admin@test.local', password: 'secret2' }, { noAuth: true })).status, 409);
+  // mật khẩu quá ngắn → 400
+  assert.equal((await api('POST', '/auth/register', { email: 'short@test.local', password: '123' }, { noAuth: true })).status, 400);
+  // role lạ → 400
+  assert.equal((await api('POST', '/auth/register', { email: 'weird@test.local', password: 'secret1', role: 'root' }, { noAuth: true })).status, 400);
+
+  // đăng nhập lại bằng tài khoản vừa đăng kí
+  const li = await api('POST', '/auth/login', { email: 'user1@test.local', password: 'secret1' }, { noAuth: true });
+  assert.equal(li.status, 200);
+  assert.equal(li.json.role, 'user');
+  assert.equal((await api('POST', '/auth/login', { email: 'user1@test.local', password: 'wrong-pw' }, { noAuth: true })).status, 401);
+});
+
+test('auth: register choosing admin gets admin rights immediately; user management works', async () => {
+  const reg = await api('POST', '/auth/register', { name: 'Boss', email: 'boss@test.local', password: 'secret9', role: 'admin' }, { noAuth: true });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.json.role, 'admin');
+  const bossCookie = sessionOf(reg);
+
+  const me = await api('GET', '/auth/me', undefined, asUser(bossCookie));
+  assert.equal(me.json.role, 'admin');
+  assert.equal(me.json.name, 'Boss');
+
+  // admin gọi được route quản trị: danh sách user (không lộ passwordHash)
+  const users = await api('GET', '/users', undefined, asUser(bossCookie));
+  assert.equal(users.status, 200);
+  assert.ok(users.json.length >= 2);
+  assert.ok(users.json.every((u) => !('passwordHash' in u) && u.email && u.role));
+
+  // đổi role qua PATCH rồi đổi lại
+  const target = users.json.find((u) => u.email === 'user1@test.local');
+  assert.ok(target);
+  const up = await api('PATCH', `/users/${target.id}/role`, { role: 'admin' }, asUser(bossCookie));
+  assert.equal(up.status, 200);
+  assert.equal(up.json.role, 'admin');
+  const down = await api('PATCH', `/users/${target.id}/role`, { role: 'user' }, asUser(bossCookie));
+  assert.equal(down.json.role, 'user');
+
+  // không tự xoá chính mình; xoá user khác thì được
+  const boss = users.json.find((u) => u.email === 'boss@test.local');
+  assert.equal((await api('DELETE', `/users/${boss.id}`, undefined, asUser(bossCookie))).status, 400);
+  assert.equal((await api('DELETE', `/users/${target.id}`, undefined, asUser(bossCookie))).status, 200);
+  assert.equal((await api('POST', '/auth/login', { email: 'user1@test.local', password: 'secret1' }, { noAuth: true })).status, 401);
+});
+
+test('auth: env admin account still logs in with role admin', async () => {
+  const me = await api('GET', '/auth/me'); // global cookie = env admin từ test login trước
+  assert.equal(me.status, 200);
+  assert.equal(me.json.email, 'admin@test.local');
+  assert.equal(me.json.name, 'Admin');
+  assert.equal(me.json.role, 'admin');
+  assert.equal((await api('GET', '/users')).status, 200); // admin-only, env admin qua được
+});

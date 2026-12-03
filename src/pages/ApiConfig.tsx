@@ -20,7 +20,8 @@ function bytesLabel(n: number | null | undefined) {
 }
 
 export default function ApiConfig() {
-  const { toast, settings, saveSettings } = useApp();
+  const { toast, settings, saveSettings, user } = useApp();
+  const isAdmin = user?.role === 'admin';
   const version = useDbVersion();
   const workflows = useMemo(() => { void version; return [...db.workflows].sort((a, b) => a.name.localeCompare(b.name)); }, [version]);
   const providers = useMemo(() => { void version; return providerViews(); }, [version]);
@@ -87,6 +88,8 @@ export default function ApiConfig() {
     ['GET', '/data/export', 'Server backup (MongoDB)'],
     ['POST', '/data/import', 'Restore a backup'],
     ['GET', '/bootstrap', 'Full data snapshot for the client cache'],
+    ['POST', '/auth/register', 'Đăng kí tài khoản (tự chọn role) + tự đăng nhập'],
+    ['GET/PATCH/DELETE', '/users', 'Quản lý user — Admin only'],
     ['GET/POST/PUT/DELETE', '/collections/:name', 'Notes, tasks, triggers, clipboard, vault, widgets'],
   ];
 
@@ -129,7 +132,7 @@ export default function ApiConfig() {
             </div>
             <button className="btn btn-sm" onClick={() => setReveal((v) => !v)} title={reveal ? 'Hide token' : 'Reveal token'}>{reveal ? <EyeOff size={13} /> : <Eye size={13} />}</button>
             <button className="btn btn-sm" onClick={() => copy(token, 'Token copied')}><Copy size={13} /></button>
-            <button className="btn btn-sm btn-danger" onClick={() => setRegen(true)}><RefreshCw size={13} /> Regenerate</button>
+            <button className="btn btn-sm btn-danger" disabled={!isAdmin} title={isAdmin ? undefined : 'Chỉ dành cho Admin'} onClick={() => setRegen(true)}><RefreshCw size={13} /> Regenerate</button>
           </div>
           <p className="mt-2 text-xs text-mute">The token is checked by the app when it opens with <code>?run=…&token=…</code>. It is removed from the address bar after the run starts.</p>
         </Panel>
@@ -171,10 +174,11 @@ export default function ApiConfig() {
         <Panel title={<span className="flex items-center gap-2"><Database size={15} />Backup & storage</span>} action={<Badge tone="info">{bytesLabel(storage.bytes)}</Badge>}>
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-primary" onClick={doExport}><Download size={14} /> Export all data</button>
-            <button className="btn" onClick={() => fileRef.current?.click()}><Upload size={14} /> Import backup</button>
+            <button className="btn" disabled={!isAdmin} title={isAdmin ? undefined : 'Chỉ dành cho Admin'} onClick={() => fileRef.current?.click()}><Upload size={14} /> Import backup</button>
             <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); }} />
-            <button className="btn btn-danger" onClick={() => setReset(true)}><Trash2 size={14} /> Reset everything</button>
+            <button className="btn btn-danger" disabled={!isAdmin} title={isAdmin ? undefined : 'Chỉ dành cho Admin'} onClick={() => setReset(true)}><Trash2 size={14} /> Reset everything</button>
           </div>
+          {!isAdmin && <p className="mt-2 text-xs text-warn">Chỉ dành cho Admin — Import backup, Reset everything và tạo lại trigger token đã bị khoá với tài khoản Người dùng.</p>}
           <div className="mt-3">
             <div className="flex items-center justify-between text-xs text-mute"><span>Browser storage</span><span>{bytesLabel(storage.bytes)}{storage.quota ? ` of ~${bytesLabel(storage.quota)} quota` : ''}</span></div>
             <div className="mt-1 h-2 overflow-hidden rounded-full bg-line/60"><div className={cx('h-full rounded-full', (pct || 0) > 80 ? 'bg-bad' : 'bg-accent')} style={{ width: `${Math.max(2, pct ?? 2)}%` }} /></div>
