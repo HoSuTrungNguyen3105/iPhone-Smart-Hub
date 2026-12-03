@@ -17,6 +17,7 @@ for (const k of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'DEEPS
 const { createApp } = await import('../src/index.js');
 
 let server, base, mock, mockBase, cookie = '', store;
+let lastAiBody = null;
 const SECRET_KEY = 'sk-test-VERY-SECRET-1234';
 
 const api = async (method, url, body, opts = {}) => {
@@ -49,8 +50,20 @@ before(async () => {
         return res.end(JSON.stringify({ error: { message: 'bad key' } }));
       }
       const body = JSON.parse(b || '{}');
+      lastAiBody = body;
       const wantsJson = body.response_format?.type === 'json_object';
-      const content = wantsJson
+      const content = wantsJson && body.model === 'openai/gpt-oss-120b'
+        ? JSON.stringify({
+            name: 'Arrive Home Wi-Fi',
+            description: 'Composed by the Groq mock.',
+            note: 'Mock note: triggers live in a Personal Automation (Arrive), not in the Shortcut itself.',
+            actions: [
+              { type: 'get_current_location', name: 'Get Current Location', config: {}, description: 'One-shot GPS read' },
+              { type: 'set_airplane_mode', name: 'Set Airplane Mode', config: { Mode: 'Off' }, description: 'Turns Airplane Mode off' },
+              { type: 'show_notification', name: 'Show Notification', config: { NotificationActionTitle: 'Wi-Fi', NotificationActionBody: 'Turn Wi-Fi on at home.' }, description: 'Reminder notification' },
+            ],
+          })
+        : wantsJson
         ? JSON.stringify({
             name: 'Mock plan',
             description: 'from mock',
@@ -439,4 +452,84 @@ test('auth: env admin account still logs in with role admin', async () => {
   assert.equal(me.json.name, 'Admin');
   assert.equal(me.json.role, 'admin');
   assert.equal((await api('GET', '/users')).status, 200); // admin-only, env admin qua được
+});
+
+test('compose-shortcut: Groq is preferred by default; history + context accepted; note returned', async () => {
+  // Groq (mock) AND OpenAI (mock, earlier in the catalog) are both usable.
+  // Without an explicit providerId the compose route must prefer Groq.
+  const g = await api('PUT', '/providers/groq', { enabled: true, baseUrl: mockBase, model: 'openai/gpt-oss-120b', apiKey: SECRET_KEY });
+  assert.equal(g.status, 200);
+  assert.equal(g.json.model, 'openai/gpt-oss-120b');
+  const o = await api('PUT', '/providers/openai', { enabled: true, baseUrl: mockBase, model: 'mock-openai', apiKey: SECRET_KEY });
+  assert.equal(o.status, 200);
+
+  const r = await api('POST', '/ai/compose-shortcut', {
+    prompt: 'When I arrive home, turn on Wi-Fi.',
+    history: [
+      { role: 'user', content: 'hi, help me build a shortcut' },
+      { role: 'assistant', content: 'Sure, what should it do?' },
+    ],
+    context: { name: 'Draft Shortcut', description: 'wip', actions: [{ type: 'text', name: 'Text', config: { content: 'x' } }] },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.env.status, true);
+  assert.equal(r.env.code, 200);
+  assert.equal(r.json.provider, 'groq');
+  assert.equal(r.json.model, 'openai/gpt-oss-120b');
+  assert.match(r.json.note, /Personal Automation/);
+  assert.equal(r.json.actions.length, 3);
+  assert.equal(r.json.actions[1].type, 'set_airplane_mode');
+  assert.equal(r.json.actions[1].config.Mode, 'Off');
+  assert.equal(r.json.actions[2].config.NotificationActionTitle, 'Wi-Fi');
+  assert.equal(r.json.shortcut.name, 'Arrive Home Wi-Fi');
+
+  // The provider really received the chat history + context as messages.
+  const sent = (lastAiBody.messages || []).map((m) => m.content).join('\n');
+  assert.match(sent, /help me build a shortcut/);
+  assert.match(sent, /Draft Shortcut/);
+  assert.match(sent, /When I arrive home, turn on Wi-Fi\./);
+
+  // Invalid history role is rejected by validation.
+  const bad = await api('POST', '/ai/compose-shortcut', { prompt: 'hello there', history: [{ role: 'system', content: 'x' }] });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.env.status, false);
+
+  // Clean up so later state stays provider-less by default.
+  await api('PUT', '/providers/groq', { clearKey: true, enabled: false });
+  await api('PUT', '/providers/openai', { clearKey: true, enabled: false });
+});
+
+test('compose-shortcut offline fallback: arrive-home Wi-Fi returns steps + iOS limit note', async () => {
+  const r = await api('POST', '/ai/compose-shortcut', { prompt: 'When I arrive home, turn on Wi-Fi.' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.provider, 'offline');
+  assert.match(r.json.note, /Personal Automation/);
+  const types = r.json.actions.map((a) => a.type);
+  assert.ok(types.includes('get_current_location'));
+  assert.ok(types.includes('show_notification'));
+  const notif = r.json.actions.find((a) => a.type === 'show_notification');
+  assert.ok(notif.config.NotificationActionTitle);
+});
+
+test('shortcut actions field round-trips through CRUD and is validated', async () => {
+  const actions = [
+    { type: 'get_current_location', name: 'Get Current Location', config: {}, description: 'GPS' },
+    { type: 'show_notification', name: 'Show Notification', config: { NotificationActionTitle: 'Hi', NotificationActionBody: 'Body' }, description: 'Notify' },
+  ];
+  const c = await api('POST', '/shortcuts', { name: 'With Steps', category: 'Test', actions });
+  assert.equal(c.status, 201);
+  assert.deepEqual(c.json.actions, actions);
+  const got = await api('GET', `/shortcuts/${c.json.id}`);
+  assert.deepEqual(got.json.actions, actions);
+
+  const fewer = [actions[0]];
+  const u = await api('PUT', `/shortcuts/${c.json.id}`, { name: 'With Steps', category: 'Test', actions: fewer });
+  assert.equal(u.status, 200);
+  assert.deepEqual(u.json.actions, fewer);
+
+  const tooMany = await api('POST', '/shortcuts', { name: 'Too Many', actions: Array.from({ length: 61 }, () => ({ type: 'text', name: 'Text' })) });
+  assert.equal(tooMany.status, 400);
+  assert.equal(tooMany.env.status, false);
+
+  assert.equal((await api('DELETE', `/shortcuts/${c.json.id}`)).status, 200);
 });

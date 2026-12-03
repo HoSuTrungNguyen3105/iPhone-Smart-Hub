@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Save, Trash2, X } from 'lucide-react';
+import { Save, Sparkles, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useFetch } from '../lib/hooks';
 import type { Shortcut, ShortcutInput } from '../lib/types';
+import { AIChatPanel } from '../components/studio/AIChatPanel';
 import { useApp } from '../context/app';
 import { Badge, Confirm, DemoTag, ErrorBox, Field, Loading, PageHeader, Panel, Spinner } from '../components/ui';
 import { timeAgo } from '../lib/utils';
@@ -18,7 +19,7 @@ export default function ShortcutEdit() {
   const [saving, setSaving] = useState(false);
   const [del, setDel] = useState<boolean>(false);
 
-  const blank: ShortcutInput = { name: '', category: 'General', description: '', status: 'active', favorite: false, inputTemplate: '', hotkey: '' };
+  const blank: ShortcutInput = { name: '', category: 'General', description: '', status: 'active', favorite: false, inputTemplate: '', hotkey: '', actions: [] };
 
   if (isNew) {
     const initial: ShortcutInput = searchParams.get('gen') === '1'
@@ -30,6 +31,7 @@ export default function ShortcutEdit() {
         favorite: false,
         inputTemplate: searchParams.get('inputTemplate') || '',
         hotkey: searchParams.get('hotkey') || '',
+        actions: [],
       }
       : blank;
     return (
@@ -161,6 +163,56 @@ function ShortcutForm({ initial, onSave }: { initial: ShortcutInput; onSave: (in
       <Field label="Keyboard shortcut" hint="Example: Ctrl+Shift+S. Press this key combo anywhere in the app to run the shortcut.">
         <input className="field" value={form.hotkey} maxLength={40} onChange={(e) => setForm({ ...form, hotkey: e.target.value })} />
       </Field>
+
+      <Field label="Action steps" hint="The steps this Shortcut runs on the iPhone, in order. Ask the AI Assistant below to build them, or they stay empty for a plain catalogue entry.">
+        {(form.actions || []).length === 0 ? (
+          <p className="text-xs text-mute">No steps yet.</p>
+        ) : (
+          <div className="space-y-1.5">
+            {(form.actions || []).map((a, i) => (
+              <div key={i} className="rounded-md border border-line/60 bg-panel/60 px-2.5 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium flex-1">{a.name || a.type}</span>
+                  <button type="button" className="btn btn-ghost btn-sm" title="Remove step" aria-label={`Remove step ${a.name || a.type}`}
+                    onClick={() => setForm({ ...form, actions: (form.actions || []).filter((_, j) => j !== i) })}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+                {a.description && <div className="mt-0.5 text-[11px] text-mute">{a.description}</div>}
+                {Object.entries(a.config || {}).length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    {Object.entries(a.config || {}).map(([k, v]) => (
+                      <div key={k} className="flex items-baseline gap-2 text-[11px]">
+                        <span className="shrink-0 text-mute">{k}</span>
+                        <span className="min-w-0 flex-1 rounded border border-line/50 bg-raised/50 px-1.5 py-0.5 break-words">{typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Field>
+
+      <div>
+        <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+          <Sparkles size={14} className="text-accent" /> AI Assistant
+          <span className="text-xs font-normal text-mute">Describe what the Shortcut should do — chat, get steps, then Apply them to this form.</span>
+        </div>
+        <div className="h-[540px] overflow-hidden rounded-lg border border-line/70 [&>*]:border-r-0">
+          <AIChatPanel
+            shortcutContext={{ name: form.name, description: form.description, actions: form.actions || [] }}
+            onApplyShortcut={(s) => setForm((f) => ({
+              ...f,
+              name: s.name || f.name,
+              description: s.description || f.description,
+              actions: s.actions,
+            }))}
+          />
+        </div>
+      </div>
+
       <div className="flex justify-end pt-3">
         <button className="btn btn-primary" disabled={saving}>{saving && <Spinner />}{saving ? 'Saving…' : <span><Save size={15} /> Save shortcut</span>}</button>
       </div>

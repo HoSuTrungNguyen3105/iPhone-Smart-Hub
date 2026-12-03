@@ -85,8 +85,8 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     name: 'Groq',
     kind: 'openai-compat',
     baseUrl: 'https://api.groq.com/openai/v1',
-    model: 'llama-3.3-70b-versatile',
-    suggestions: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+    model: 'openai/gpt-oss-120b',
+    suggestions: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
   },
   {
     id: 'ollama',

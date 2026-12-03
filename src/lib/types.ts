@@ -4,6 +4,14 @@ export type NodeType =
   | 'trigger' | 'condition' | 'ai' | 'shortcut' | 'http' | 'web'
   | 'notification' | 'data' | 'delay' | 'output' | 'unsupported';
 
+/** One action step of a Shortcut, as composed by the AI Assistant / Studio. */
+export interface ShortcutAction {
+  type: string;
+  name: string;
+  config: Record<string, any>;
+  description?: string;
+}
+
 export interface Shortcut {
   id: string;
   name: string;
@@ -13,6 +21,7 @@ export interface Shortcut {
   favorite: boolean;
   inputTemplate: string;
   hotkey: string;
+  actions?: ShortcutAction[];
   runCount: number;
   lastUsedAt: string | null;
   createdAt: string;
@@ -20,7 +29,7 @@ export interface Shortcut {
   source: Source;
 }
 
-export type ShortcutInput = Pick<Shortcut, 'name' | 'category' | 'description' | 'status' | 'favorite' | 'inputTemplate' | 'hotkey'>;
+export type ShortcutInput = Pick<Shortcut, 'name' | 'category' | 'description' | 'status' | 'favorite' | 'inputTemplate' | 'hotkey' | 'actions'>;
 
 export interface WFNode {
   id: string;

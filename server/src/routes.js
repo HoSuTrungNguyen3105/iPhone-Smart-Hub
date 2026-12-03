@@ -23,6 +23,12 @@ class HttpError extends Error {
 const notFound = (what) => new HttpError(404, `${what} not found`);
 
 /* ----------------------------- validation ----------------------------- */
+const ShortcutActionIn = z.object({
+  type: z.string().trim().min(1).max(60),
+  name: z.string().max(80).optional().default(''),
+  config: z.record(z.any()).optional().default({}),
+  description: z.string().max(300).optional().default(''),
+});
 const ShortcutIn = z.object({
   name: z.string().trim().min(1).max(80),
   category: z.string().trim().max(40).optional().default('General'),
@@ -31,6 +37,7 @@ const ShortcutIn = z.object({
   favorite: z.boolean().optional().default(false),
   inputTemplate: z.string().max(1000).optional().default(''),
   hotkey: z.string().max(40).optional().default(''),
+  actions: z.array(ShortcutActionIn).max(60).optional().default([]),
 });
 
 const NodeIn = z.object({
@@ -120,10 +127,12 @@ export function buildApi(store) {
     };
   }
 
-  /** Pick the provider runtime to use; null if none is usable. */
-  async function pickRuntime(requestedId) {
+  /** Pick the provider runtime to use; null if none is usable.
+   *  `opts.prefer` inserts a provider right after the explicitly requested one
+   *  (compose-shortcut prefers Groq without changing the other AI routes). */
+  async function pickRuntime(requestedId, opts = {}) {
     const settings = await getSettings();
-    const order = [requestedId, settings.defaultProvider, ...PROVIDER_CATALOG.map((p) => p.id)].filter(Boolean);
+    const order = [requestedId, opts.prefer, settings.defaultProvider, ...PROVIDER_CATALOG.map((p) => p.id)].filter(Boolean);
     for (const id of order) {
       const entry = PROVIDER_CATALOG.find((p) => p.id === id);
       if (!entry) continue;
@@ -549,12 +558,38 @@ export function buildApi(store) {
   api.post(
     '/ai/compose-shortcut',
     h(async (req, res) => {
-      const { prompt, providerId, modelId } = z.object({ prompt: z.string().trim().min(3).max(2000), providerId: z.string().optional(), modelId: z.string().optional() }).parse(req.body);
-      const runtime = await pickRuntime(providerId);
+      const body = z.object({
+        prompt: z.string().trim().min(3).max(2000),
+        providerId: z.string().optional(),
+        modelId: z.string().optional(),
+        // Chat history (last ~10 messages are used) + the shortcut being edited.
+        history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(4000) })).max(20).optional().default([]),
+        context: z.object({
+          name: z.string().max(80).optional(),
+          description: z.string().max(300).optional(),
+          actions: z.array(ShortcutActionIn).max(60).optional().default([]),
+        }).optional(),
+        // Legacy field from the Studio panel: derive context from it when `context` is absent.
+        currentWorkflow: z.any().optional(),
+      }).parse(req.body);
+      const { prompt, providerId, modelId, history } = body;
+      let context = body.context || null;
+      if (!context && body.currentWorkflow && typeof body.currentWorkflow === 'object') {
+        const wf = body.currentWorkflow;
+        context = {
+          name: typeof wf.name === 'string' ? wf.name.slice(0, 80) : '',
+          description: typeof wf.description === 'string' ? wf.description.slice(0, 300) : '',
+          actions: Array.isArray(wf.actions)
+            ? wf.actions.slice(0, 60).map((a) => ({ type: String(a?.type || 'text').slice(0, 60), name: String(a?.name || '').slice(0, 80), config: a?.config && typeof a.config === 'object' ? a.config : {}, description: '' }))
+            : [],
+        };
+      }
+      // No explicit provider -> prefer Groq (default for the Shortcut AI Assistant).
+      const runtime = await pickRuntime(providerId, { prefer: 'groq' });
       if (modelId && runtime) runtime.model = modelId;
       let result;
       try {
-        result = await generateShortcutActions(prompt, runtime);
+        result = await generateShortcutActions(prompt, runtime, { history, context });
       } catch (e) {
         if (runtime) await trackUsage(runtime.id, 'generate-shortcut', false);
         throw new HttpError(502, e.message);
@@ -574,7 +609,7 @@ export function buildApi(store) {
         description: a.description || '',
         compatibility: 'api',
       }));
-      res.json({ text: result.description || `Generated ${actions.length} actions for: ${result.name}`, actions, provider: runtime ? runtime.id : 'offline', model: runtime ? runtime.model : 'offline-rules', shortcut: { name: result.name, description: result.description } });
+      res.json({ text: result.description || `Generated ${actions.length} actions for: ${result.name}`, note: result.note || '', actions, provider: runtime ? runtime.id : 'offline', model: runtime ? runtime.model : 'offline-rules', shortcut: { name: result.name, description: result.description } });
     }),
   );
 
