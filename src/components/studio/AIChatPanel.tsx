@@ -255,23 +255,23 @@ export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShor
   return (
     <div className="flex flex-col h-full border-r border-line/70 bg-panel">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="rounded-full bg-accent/10 p-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="shrink-0 rounded-full bg-accent/10 p-1.5">
             <Sparkles size={14} className="text-accent" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-sm font-semibold text-ink">AI Assistant</div>
-            <div className="text-[10px] text-mute">Describe your Shortcut</div>
+            <div className="truncate text-[10px] text-mute">Describe your Shortcut</div>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
           {offline ? (
             <Badge tone="mute">Offline engine</Badge>
           ) : (
-            <Badge tone="accent">{providerName(activeProvider)} · {activeModel}</Badge>
+            <Badge tone="accent"><span className="max-w-[180px] truncate">{providerName(activeProvider)} · {activeModel}</span></Badge>
           )}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowSwitcher((s) => !s)} aria-expanded={showSwitcher} title="Switch provider / model">
+          <button type="button" className="btn btn-ghost btn-sm shrink-0 whitespace-nowrap" onClick={() => setShowSwitcher((s) => !s)} aria-expanded={showSwitcher} title="Switch provider / model">
             <RefreshCw size={12} /> Switch model
           </button>
           {busy && <span className="flex items-center gap-1"><Spinner className="w-3 h-3" /> <span className="text-[10px] text-mute">Generating…</span></span>}
@@ -282,14 +282,14 @@ export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShor
       {showSwitcher && (
         <div className="border-b border-line/70 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <select className="field !w-auto !py-1.5 text-xs" value={switchProvider} onChange={(e) => { setSwitchProvider(e.target.value); setSelectedModel(''); setCustomModel(''); touchOverride(); }} aria-label="AI provider">
+            <select className="field !w-auto !py-1.5 text-base md:text-xs" value={switchProvider} onChange={(e) => { setSwitchProvider(e.target.value); setSelectedModel(''); setCustomModel(''); touchOverride(); }} aria-label="AI provider">
               {PROVIDER_OPTIONS.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
             <div className="flex items-center gap-2 min-w-[150px]">
               {fetchingModels ? <Spinner className="w-3 h-3" /> : null}
-              <select className="field !w-auto !py-1.5 text-xs flex-1" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setCustomModel(''); touchOverride(); }} aria-label="AI model">
+              <select className="field !w-auto !py-1.5 text-base md:text-xs flex-1" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setCustomModel(''); touchOverride(); }} aria-label="AI model">
                 <option value="">{PROVIDER_CATALOG.find((p) => p.id === switchProvider)?.model || 'Default model'}</option>
                 {fetchedModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 {(PROVIDER_CATALOG.find((p) => p.id === switchProvider)?.suggestions || []).map((s) => (
@@ -301,7 +301,7 @@ export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShor
                 Custom
               </label>
               {customModel ? (
-                <input className="field !w-auto !py-1.5 text-xs w-[110px]" value={customModel} onChange={(e) => { setSelectedModel(''); setCustomModel(e.target.value); touchOverride(); }} placeholder="model name" />
+                <input className="field !w-auto !py-1.5 text-base md:text-xs w-[110px]" value={customModel} onChange={(e) => { setSelectedModel(''); setCustomModel(e.target.value); touchOverride(); }} placeholder="model name" />
               ) : null}
             </div>
             {overrideActive && (
@@ -388,11 +388,11 @@ export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShor
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="flex-1 field resize-none min-h-[44px] max-h-[120px] text-sm"
+            className="flex-1 field resize-none min-h-[44px] max-h-[120px] text-base md:text-sm"
             placeholder="Describe your shortcut…"
             rows={1}
           />
-          <button className="btn btn-sm" disabled={busy || !input.trim()} onClick={send}>
+          <button className="btn btn-sm min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0" disabled={busy || !input.trim()} onClick={send} aria-label="Send">
             <Send size={15} />
           </button>
         </div>

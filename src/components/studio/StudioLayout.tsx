@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Undo, Redo, Plus, Save, Check, Download, Play, X, Trash2, Copy, ChevronDown,
-  Zap, Flag, GripVertical, ZoomIn, ZoomOut, Maximize, Bot, Layout, HardDrive,
+  Zap, Flag, GripVertical, ZoomIn, ZoomOut, Maximize, Bot, Layout, HardDrive, ArrowLeft,
   PanelLeft, BookOpen, ShieldCheck, AlertTriangle, CheckCircle2, Info,
   CornerDownLeft, Save as SaveIcon, Download as DownloadIcon, Loader2,
 } from 'lucide-react';
@@ -90,6 +90,7 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<StudioAction | null>(null);
   const [mobileTab, setMobileTab] = useState<'canvas' | 'ai'>('canvas');
+  const [showAiDrawer, setShowAiDrawer] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [isWide, setIsWide] = useState(false);
   const [specialSel, setSpecialSel] = useState<'trigger' | 'end' | null>(null);
@@ -251,6 +252,11 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
     if (key === 'end') { setSpecialSel('end'); return; }
     selectAction(key);
   }, [selectAction]);
+
+  const clearSelection = useCallback(() => {
+    setSpecialSel(null);
+    setState((s) => ({ ...s, selectedActionId: null }));
+  }, []);
 
   const handleMainSave = useCallback(async () => {
     if (!workflow.name.trim()) {
@@ -441,10 +447,10 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
   /* ================================ Mobile ================================ */
   if (isMobile) {
     return (
-      <div className="flex flex-col h-screen overflow-hidden bg-bg safe-top safe-bottom">
+      <div className="flex h-screen h-dvh w-full flex-col overflow-hidden bg-bg safe-top safe-bottom">
         <header className="flex items-center justify-between gap-2 border-b border-line/70 bg-panel/95 backdrop-blur-md px-2 py-2 z-20">
-          <button className="btn btn-ghost btn-sm" onClick={() => nav('/shortcuts', { replace: true })} title="Back">
-            <X size={16} />
+          <button className="btn btn-ghost btn-sm min-h-[40px] min-w-[40px] shrink-0" onClick={() => nav('/shortcuts', { replace: true })} title="Back to My Shortcuts" aria-label="Back to My Shortcuts">
+            <ArrowLeft size={16} />
           </button>
           <div className="flex-1 flex items-center gap-2 min-w-0">
             <HardDrive size={16} className="text-mute shrink-0" />
@@ -452,7 +458,7 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
             <span className={cx('text-[10px] shrink-0', saveStatus === 'error' ? 'text-bad' : 'text-mute')}>{saveStatusText}</span>
           </div>
           <div className="flex items-center gap-1">
-            <button className="btn btn-ghost btn-sm" onClick={handleMainSave} title="Save">
+            <button className="btn btn-ghost btn-sm min-h-[40px] min-w-[40px] shrink-0" onClick={handleMainSave} title="Save" aria-label="Save">
               <SaveIcon size={14} />
             </button>
           </div>
@@ -461,13 +467,13 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
         <div className="border-b border-line/60 bg-panel/80 px-2 py-1 z-10">
           <div className="flex gap-1">
             <button
-              className={cx('flex-1 py-2 text-xs font-medium rounded-md transition', mobileTab === 'canvas' ? 'bg-accent text-accent-ink' : 'bg-raised/50 text-mute')}
+              className={cx('min-h-[40px] flex-1 py-2 text-xs font-medium rounded-md transition', mobileTab === 'canvas' ? 'bg-accent text-accent-ink' : 'bg-raised/50 text-mute')}
               onClick={() => setMobileTab('canvas')}
             >
               <Layout size={14} className="mr-1" /> Canvas
             </button>
             <button
-              className={cx('flex-1 py-2 text-xs font-medium rounded-md transition', mobileTab === 'ai' ? 'bg-accent text-accent-ink' : 'bg-raised/50 text-mute')}
+              className={cx('min-h-[40px] flex-1 py-2 text-xs font-medium rounded-md transition', mobileTab === 'ai' ? 'bg-accent text-accent-ink' : 'bg-raised/50 text-mute')}
               onClick={() => setMobileTab('ai')}
             >
               <Bot size={14} className="mr-1" /> AI
@@ -477,12 +483,12 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
 
         <div className="flex-1 overflow-hidden relative">
           {mobileTab === 'canvas' ? (
-            <div className="h-full overflow-y-auto px-1 py-0.5 bg-bg relative">
+            <div className="relative h-full min-w-0 overflow-x-hidden overflow-y-auto bg-bg px-1 py-0.5">
               <div className="absolute inset-0 pointer-events-none" style={{
                 backgroundImage: `radial-gradient(rgb(var(--line) / 0.15) 1px, transparent 1px), linear-gradient(rgb(var(--line) / 0.1) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--line) / 0.1) 1px, transparent 1px)`,
                 backgroundSize: '20px 20px',
               }} />
-              <div className="space-y-2 px-1">
+              <div className="relative min-w-0 space-y-2 px-1">
                 {workflow.actions.length === 0 && (
                   <div className="flex flex-col items-center justify-center py-16 text-center">
                     <div className="rounded-full border border-line/50 bg-raised/30 p-3 text-mute">
@@ -526,22 +532,22 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
 
         <nav className="border-t border-line/70 bg-panel/95 backdrop-blur-md px-2 py-1 z-30 safe-bottom">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <button className="flex items-center gap-1 text-[11px] text-mute" onClick={handleUndo} disabled={!canUndoNow}>
+            <div className="flex items-center gap-1">
+              <button className="flex min-h-[40px] items-center gap-1 px-2 text-[11px] text-mute" onClick={handleUndo} disabled={!canUndoNow}>
                 <Undo size={13} /> Undo
               </button>
-              <button className="flex items-center gap-1 text-[11px] text-mute" onClick={handleRedo} disabled={!canRedoNow}>
+              <button className="flex min-h-[40px] items-center gap-1 px-2 text-[11px] text-mute" onClick={handleRedo} disabled={!canRedoNow}>
                 <Redo size={13} /> Redo
               </button>
             </div>
-            <div className="flex items-center gap-2">
-              <button className="flex items-center gap-1 text-[11px] font-medium text-accent" onClick={() => setShowActionLibrary(true)}>
+            <div className="flex items-center gap-1">
+              <button className="flex min-h-[40px] items-center gap-1 px-2 text-[11px] font-medium text-accent" onClick={() => setShowActionLibrary(true)}>
                 <Plus size={13} /> Add
               </button>
-              <button className="flex items-center gap-1 text-[11px] font-medium text-accent" onClick={handleTestRun}>
+              <button className="flex min-h-[40px] items-center gap-1 px-2 text-[11px] font-medium text-accent" onClick={handleTestRun}>
                 <Play size={13} /> Test
               </button>
-              <button className="flex items-center gap-1 text-[11px] font-medium text-accent" onClick={handleExportClick}>
+              <button className="flex min-h-[40px] items-center gap-1 px-2 text-[11px] font-medium text-accent" onClick={handleExportClick}>
                 <DownloadIcon size={13} /> Export
               </button>
             </div>
@@ -558,30 +564,38 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
     : null;
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-screen h-dvh w-full flex-col overflow-hidden bg-bg safe-top safe-bottom">
       {/* Toolbar */}
-      <header className="sticky z-20 flex items-center justify-between gap-3 border-b border-line/70 bg-panel/90 backdrop-blur p-2">
+      <header className="sticky z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line/70 bg-panel/90 backdrop-blur p-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1 shrink-0">
+          <button className="btn btn-sm shrink-0" onClick={() => nav('/shortcuts')} title="Back to My Shortcuts" aria-label="Back to My Shortcuts">
+            <ArrowLeft size={15} /> <span className="hidden lg:inline">My Shortcuts</span>
+          </button>
+          <div className="hidden items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1 shrink-0 xl:flex">
             <HardDrive size={16} className="text-mute" />
             <span className="text-xs font-semibold text-ink">iPhone Smart Hub</span>
           </div>
           <input
-            className="min-w-0 max-w-[280px] flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-ink hover:border-line focus:border-accent focus:outline-none"
+            className="min-w-0 max-w-[170px] flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-ink hover:border-line focus:border-accent focus:outline-none lg:max-w-[280px]"
             value={workflow.name}
             onChange={(e) => handleSetName(e.target.value)}
             placeholder="Shortcut name"
             aria-label="Workflow name"
           />
-          <span className={cx('flex items-center gap-1 text-[11px] shrink-0', saveStatus === 'error' ? 'text-bad' : 'text-mute')}>
+          <span className={cx('hidden items-center gap-1 text-[11px] shrink-0 lg:flex', saveStatus === 'error' ? 'text-bad' : 'text-mute')}>
             {saveStatus === 'saving' ? <Loader2 size={11} className="animate-spin" /> : saveStatus === 'saved' ? <Check size={11} className="text-good" /> : null}
             {saveStatusText}
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button className="btn btn-sm" disabled={!canUndoNow} onClick={handleUndo} title="Undo"><Undo size={15} /></button>
           <button className="btn btn-sm" disabled={!canRedoNow} onClick={handleRedo} title="Redo"><Redo size={15} /></button>
+          {!isWide && (
+            <button className={cx('btn btn-sm', showAiDrawer && 'btn-primary')} onClick={() => setShowAiDrawer((v) => !v)} title="Toggle AI Assistant" aria-expanded={showAiDrawer}>
+              <Bot size={15} /> AI Assistant
+            </button>
+          )}
           {isWide && (
             <button className={cx('btn btn-sm', showLibraryColumn && 'btn-primary')} onClick={() => setShowLibraryColumn((v) => !v)} title="Toggle Action Library">
               <PanelLeft size={15} />
@@ -601,25 +615,49 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
       </header>
 
       {/* Main Workspace: AI | Library | Canvas+Checks | Configuration */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Left: AI Assistant Panel */}
-        <aside className="flex flex-col min-w-[320px] max-w-[420px] border-r border-line/70 bg-panel/80 flex-shrink-0 h-[calc(100vh-4.5rem)] overflow-y-auto">
-          <AIChatPanel
-            workflow={workflow}
-            onGenerate={handleGenerate}
-            onTriggerHint={handleTriggerHint}
-          />
-        </aside>
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {/* Left: AI Assistant Panel — fixed column on wide screens only */}
+        {isWide && (
+          <aside className="flex min-h-0 w-[340px] shrink-0 flex-col overflow-y-auto border-r border-line/70 bg-panel/80">
+            <AIChatPanel
+              workflow={workflow}
+              onGenerate={handleGenerate}
+              onTriggerHint={handleTriggerHint}
+            />
+          </aside>
+        )}
+
+        {/* AI Assistant as a slide-over drawer below 1280px so it never squeezes the canvas */}
+        {!isWide && showAiDrawer && (
+          <>
+            <div className="absolute inset-0 z-30 bg-black/50" onClick={() => setShowAiDrawer(false)} aria-hidden />
+            <aside className="absolute inset-y-0 left-0 z-40 flex w-[340px] max-w-[88vw] flex-col bg-panel shadow-2xl" aria-label="AI Assistant">
+              <div className="flex items-center justify-between border-b border-line/70 px-3 py-2">
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-ink"><Bot size={15} className="text-accent" /> AI Assistant</span>
+                <button className="btn btn-ghost btn-sm min-h-[40px] min-w-[40px]" onClick={() => setShowAiDrawer(false)} title="Close AI Assistant" aria-label="Close AI Assistant">
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col">
+                <AIChatPanel
+                  workflow={workflow}
+                  onGenerate={(actions) => { handleGenerate(actions); setShowAiDrawer(false); }}
+                  onTriggerHint={handleTriggerHint}
+                />
+              </div>
+            </aside>
+          </>
+        )}
 
         {/* Action Library column (wide screens; drawer/modal otherwise) */}
         {isWide && showLibraryColumn && (
-          <aside className="w-[290px] shrink-0 border-r border-line/70 bg-panel/60 h-[calc(100vh-4.5rem)]">
+          <aside className="min-h-0 w-[290px] shrink-0 overflow-hidden border-r border-line/70 bg-panel/60">
             <ActionLibraryPanel onAdd={handleAddAction} />
           </aside>
         )}
 
         {/* Center: Canvas + Compatibility + Guide */}
-        <div className="flex-1 flex flex-col min-w-0 bg-bg h-[calc(100vh-4.5rem)]">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
           <div
             className="flex-1 overflow-auto relative"
             onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-studio-action-def')) e.preventDefault(); }}
@@ -765,14 +803,15 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
           </div>
 
           {/* Bottom: Compatibility Check + Installation Guide */}
-          <div className="grid shrink-0 grid-cols-1 gap-px border-t border-line/70 bg-line/40 xl:grid-cols-2">
+          <div className="grid shrink-0 grid-cols-1 gap-px border-t border-line/70 bg-line/40 lg:grid-cols-2">
             <CompatPanel report={compat} onSelectNode={selectNodeKey} />
             <GuidePanel steps={guide} />
           </div>
         </div>
 
-        {/* Right: Configuration Panel + My Workflows */}
-        <aside className="flex w-[320px] shrink-0 flex-col border-l border-line/70 bg-panel/80 h-[calc(100vh-4.5rem)] overflow-y-auto">
+        {/* Right: Configuration Panel + My Workflows — fixed column on wide screens only */}
+        {isWide && (
+        <aside className="flex min-h-0 w-[320px] shrink-0 flex-col overflow-y-auto border-l border-line/70 bg-panel/80">
           <ConfigPanel
             workflow={workflow}
             trigger={trigger}
@@ -798,6 +837,31 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
             </button>
           </div>
         </aside>
+        )}
+
+        {/* Configuration as a slide-over drawer below 1280px: opens when a node is selected */}
+        {!isWide && selection && (
+          <>
+            <div className="absolute inset-0 z-30 bg-black/50" onClick={clearSelection} aria-hidden />
+            <aside className="absolute inset-y-0 right-0 z-40 flex w-[320px] max-w-[88vw] flex-col overflow-y-auto bg-panel shadow-2xl" aria-label="Configuration">
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line/70 bg-panel px-3 py-2">
+                <span className="text-sm font-semibold text-ink">Configuration</span>
+                <button className="btn btn-ghost btn-sm min-h-[40px] min-w-[40px]" onClick={clearSelection} title="Close configuration" aria-label="Close configuration">
+                  <X size={16} />
+                </button>
+              </div>
+              <ConfigPanel
+                workflow={workflow}
+                trigger={trigger}
+                selection={selection}
+                selectedAction={selectedAction}
+                onPatchAction={handlePatchAction}
+                onSetTrigger={handleSetTrigger}
+                onSetName={handleSetName}
+              />
+            </aside>
+          </>
+        )}
       </div>
 
       {sharedModals}
@@ -1397,9 +1461,9 @@ function ActionBlock({
 
       {/* Drag handle */}
       <div className={cx('flex items-center gap-2 border-b border-line/70', mobile ? 'px-4 py-2.5' : 'px-3 py-2')} style={{ backgroundColor: `rgb(${def?.color || 'var(--mute)'} / 0.08)` }}>
-        <span className={cx('cursor-grab active:cursor-grabbing', mobile ? 'text-[11px]' : 'text-[9px]', 'text-mute')}>⠿</span>
-        <div className="flex items-center gap-1">
-          <span className={cx('font-medium', mobile ? 'text-sm' : 'text-xs', 'text-mute')}>{action.name}</span>
+        <span className={cx('cursor-grab active:cursor-grabbing shrink-0', mobile ? 'text-[11px]' : 'text-[9px]', 'text-mute')}>⠿</span>
+        <div className="flex min-w-0 items-center gap-1">
+          <span className={cx('truncate font-medium', mobile ? 'text-sm' : 'text-xs', 'text-mute')}>{action.name}</span>
           {action.compatibility && <Badge tone={action.compatibility === 'web' ? 'good' : action.compatibility === 'shortcuts' ? 'info' : action.compatibility === 'api' ? 'warn' : 'bad'}>{action.compatibility}</Badge>}
         </div>
         <span className={cx('ml-auto', mobile ? 'text-[11px]' : 'text-[9px]', 'text-mute')}>{index + 1} / {total}</span>
@@ -1451,8 +1515,8 @@ function ActionBlock({
 
       {/* Bottom bar (normal flow so content never gets covered) */}
       <div className={cx('border-t border-line/40 flex items-center justify-between', mobile ? 'px-4 py-2' : 'px-3 py-1.5')}>
-        <span className={cx('text-mute', mobile ? 'text-[11px]' : 'text-[9px]')}>{def?.description || 'No description'}</span>
-        <div className="flex gap-1">
+        <span className={cx('min-w-0 truncate text-mute', mobile ? 'text-[11px]' : 'text-[9px]')}>{def?.description || 'No description'}</span>
+        <div className="flex shrink-0 gap-1">
           <button className={cx('btn btn-ghost', mobile ? 'btn-sm' : 'btn-xs')} onClick={(e) => { e.stopPropagation(); setShowProps((s) => !s); }}>{showProps ? 'Hide' : 'Config'}</button>
           <button className={cx('btn btn-ghost', mobile ? 'btn-sm' : 'btn-xs')} onClick={(e) => { e.stopPropagation(); onDuplicate(); }} title="Duplicate">
             <Copy size={mobile ? 14 : 11} />
