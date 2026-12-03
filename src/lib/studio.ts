@@ -16,7 +16,7 @@ export interface ActionDef {
   icon: string;          // lucide icon name
   color: string;         // css rgb triplet
   description: string;
-  inputs: Record<string, { label: string; placeholder?: string; type?: 'text' | 'number' | 'select' | 'checkbox' | 'variable'; options?: string[] }>;
+  inputs: Record<string, { label: string; placeholder?: string; type?: 'text' | 'number' | 'select' | 'checkbox' | 'variable'; options?: string[]; required?: boolean }>;
   outputs: Record<string, string>; // outputVarId -> description
   defaults: Record<string, any>;
   compatibility: SupportLevel;
@@ -79,7 +79,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'text', name: 'Text', category: 'text',
     icon: 'Type', color: '251 146 60',
     description: 'Static text block.',
-    inputs: { content: { label: 'Content', type: 'text', placeholder: 'Enter static text…' } },
+    inputs: { content: { label: 'Content', type: 'text', placeholder: 'Enter static text…', required: true } },
     outputs: { text: 'The text content' },
     defaults: { content: '' }, compatibility: 'web',
   },
@@ -111,7 +111,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'speak_text', name: 'Speak Text', category: 'text',
     icon: 'Mic', color: '251 146 60',
     description: 'Speaks the provided text aloud using iOS TTS.',
-    inputs: { text: { label: 'Text', type: 'text', placeholder: '{{aiResult}}' } },
+    inputs: { text: { label: 'Text', type: 'text', placeholder: '{{aiResult}}', required: true } },
     outputs: {}, defaults: { text: '' }, compatibility: 'permission',
     reason: 'iOS speaks text through the system voice.',
     alternative: 'Use a notification if you do not need audio output.',
@@ -122,7 +122,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'open_app', name: 'Open App', category: 'application',
     icon: 'Layout', color: '96 165 250',
     description: 'Opens an app on the iPhone.',
-    inputs: { appName: { label: 'App name', type: 'text', placeholder: 'Spotify' } },
+    inputs: { appName: { label: 'App name', type: 'text', placeholder: 'Spotify', required: true } },
     outputs: {}, defaults: { appName: '' }, compatibility: 'shortcuts',
     reason: 'iOS can open apps through a Shortcut action.',
     alternative: 'Use Open URL for web-based services.',
@@ -131,14 +131,14 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'open_url', name: 'Open URL', category: 'application',
     icon: 'LinkExternal', color: '96 165 250',
     description: 'Opens a URL in Safari or the default browser.',
-    inputs: { url: { label: 'URL', type: 'text', placeholder: 'https://…' } },
+    inputs: { url: { label: 'URL', type: 'text', placeholder: 'https://…', required: true } },
     outputs: {}, defaults: { url: '' }, compatibility: 'web',
   },
   {
     id: 'open_maps', name: 'Open Maps', category: 'application',
     icon: 'MapPin', color: '96 165 250',
     description: 'Opens Apple Maps to a location.',
-    inputs: { address: { label: 'Address', type: 'text', placeholder: '1 Infinite Loop, Cupertino' } },
+    inputs: { address: { label: 'Address', type: 'text', placeholder: '1 Infinite Loop, Cupertino', required: true } },
     outputs: {}, defaults: { address: '' }, compatibility: 'shortcuts',
     reason: 'Opens the Maps app via a Shortcut action.',
     alternative: 'Use Open URL with a maps link.',
@@ -147,7 +147,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'open_safari', name: 'Open Safari', category: 'application',
     icon: 'Compass', color: '96 165 250',
     description: 'Opens a URL specifically in Safari.',
-    inputs: { url: { label: 'URL', type: 'text', placeholder: 'https://…' } },
+    inputs: { url: { label: 'URL', type: 'text', placeholder: 'https://…', required: true } },
     outputs: {}, defaults: { url: '' }, compatibility: 'web',
   },
   {
@@ -237,13 +237,30 @@ export const ACTION_LIBRARY: ActionDef[] = [
     inputs: { enabled: { label: 'Enable', type: 'checkbox' } },
     outputs: {}, defaults: { enabled: true }, compatibility: 'shortcuts',
   },
+  {
+    id: 'set_wifi', name: 'Set Wi-Fi', category: 'system',
+    icon: 'Wifi', color: '244 114 182',
+    description: 'Turns Wi-Fi on or off.',
+    inputs: { Mode: { label: 'Wi-Fi State', type: 'select', options: ['On', 'Off'], required: true } },
+    outputs: {}, defaults: { Mode: 'On' }, compatibility: 'shortcuts',
+    reason: 'This action requires permission to control Wi-Fi on your device.',
+    alternative: 'If your iPhone does not offer Set Wi-Fi inside a Shortcut, add it in the Personal Automation itself.',
+  },
+  {
+    id: 'set_airplane_mode', name: 'Set Airplane Mode', category: 'system',
+    icon: 'Plane', color: '244 114 182',
+    description: 'Turns Airplane Mode on or off.',
+    inputs: { Mode: { label: 'Airplane Mode', type: 'select', options: ['On', 'Off'], required: true } },
+    outputs: {}, defaults: { Mode: 'Off' }, compatibility: 'shortcuts',
+    reason: 'This action requires permission to change Airplane Mode on your device.',
+  },
 
   /* --------------------------------- Logic --------------------------------- */
   {
     id: 'if', name: 'If', category: 'logic',
     icon: 'GitBranch', color: '74 222 128',
     description: 'Conditional branch: true / false paths.',
-    inputs: { condition: { label: 'Condition', type: 'text', placeholder: '{{batteryPercent}} < 20' } },
+    inputs: { condition: { label: 'Condition', type: 'text', placeholder: '{{batteryPercent}} < 20', required: true } },
     outputs: {}, defaults: { condition: '' }, compatibility: 'web',
   },
   {
@@ -263,7 +280,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'repeat_each', name: 'Repeat with Each', category: 'logic',
     icon: 'Layers', color: '74 222 128',
     description: 'Iterates over a list of items.',
-    inputs: { items: { label: 'Items', type: 'text', placeholder: '{{list}}' } },
+    inputs: { items: { label: 'Items', type: 'text', placeholder: '{{list}}', required: true } },
     outputs: { item: 'Current item in iteration' },
     defaults: { items: '' }, compatibility: 'web',
   },
@@ -278,14 +295,14 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'set_variable', name: 'Set Variable', category: 'logic',
     icon: 'Save', color: '74 222 128',
     description: 'Stores a value in a named variable.',
-    inputs: { name: { label: 'Variable name', type: 'text', placeholder: 'myVar' }, value: { label: 'Value', type: 'text', placeholder: '{{input}}' } },
+    inputs: { name: { label: 'Variable name', type: 'text', placeholder: 'myVar', required: true }, value: { label: 'Value', type: 'text', placeholder: '{{input}}', required: true } },
     outputs: {}, defaults: { name: '', value: '' }, compatibility: 'web',
   },
   {
     id: 'get_variable', name: 'Get Variable', category: 'logic',
     icon: 'Database', color: '74 222 128',
     description: 'Retrieves a previously stored variable.',
-    inputs: { name: { label: 'Variable name', type: 'text', placeholder: 'myVar' } },
+    inputs: { name: { label: 'Variable name', type: 'text', placeholder: 'myVar', required: true } },
     outputs: { value: 'Stored value' },
     defaults: { name: '' }, compatibility: 'web',
   },
@@ -295,7 +312,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'ask_ai', name: 'Ask AI', category: 'ai',
     icon: 'Sparkles', color: '167 139 250',
     description: 'Sends text to an AI provider and returns the response.',
-    inputs: { prompt: { label: 'Prompt', type: 'text', placeholder: 'Summarize: {{sharedText}}' }, provider: { label: 'Provider', type: 'select', options: ['default', 'openai', 'gemini', 'groq', 'anthropic', 'ollama'] } },
+    inputs: { prompt: { label: 'Prompt', type: 'text', placeholder: 'Summarize: {{sharedText}}', required: true }, provider: { label: 'Provider', type: 'select', options: ['default', 'openai', 'gemini', 'groq', 'anthropic', 'ollama'] } },
     outputs: { result: 'AI response text' },
     defaults: { prompt: '{{input}}', provider: 'default' }, compatibility: 'api',
     reason: 'AI calls require an API key and external provider.',
@@ -305,7 +322,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'summarize_text', name: 'Summarize Text', category: 'ai',
     icon: 'LayoutList', color: '167 139 250',
     description: 'Summarises provided text into key points.',
-    inputs: { text: { label: 'Text', type: 'text', placeholder: '{{articleText}}' } },
+    inputs: { text: { label: 'Text', type: 'text', placeholder: '{{articleText}}', required: true } },
     outputs: { summary: 'Summarised text' },
     defaults: { text: '' }, compatibility: 'api',
     reason: 'Summarisation uses an AI provider.',
@@ -315,7 +332,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'translate_text', name: 'Translate Text', category: 'ai',
     icon: 'Languages', color: '167 139 250',
     description: 'Translates text to another language.',
-    inputs: { text: { label: 'Text', type: 'text', placeholder: '{{input}}' }, targetLang: { label: 'Target language', type: 'text', placeholder: 'English' } },
+    inputs: { text: { label: 'Text', type: 'text', placeholder: '{{input}}', required: true }, targetLang: { label: 'Target language', type: 'text', placeholder: 'English' } },
     outputs: { translated: 'Translated text' },
     defaults: { text: '', targetLang: 'English' }, compatibility: 'api',
   },
@@ -349,7 +366,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'http_request', name: 'HTTP Request', category: 'network',
     icon: 'Globe', color: '251 146 60',
     description: 'Sends an HTTP request to a URL.',
-    inputs: { method: { label: 'Method', type: 'select', options: ['GET', 'POST', 'PUT', 'DELETE'] }, url: { label: 'URL', type: 'text', placeholder: 'https://api.example.com' }, body: { label: 'Body', type: 'text', placeholder: '{{json}}' } },
+    inputs: { method: { label: 'Method', type: 'select', options: ['GET', 'POST', 'PUT', 'DELETE'] }, url: { label: 'URL', type: 'text', placeholder: 'https://api.example.com', required: true }, body: { label: 'Body', type: 'text', placeholder: '{{json}}' } },
     outputs: { response: 'Response body', statusCode: 'HTTP status code' },
     defaults: { method: 'GET', url: '', body: '' }, compatibility: 'api',
     reason: 'HTTP requests are simulated unless Live HTTP is enabled.',
@@ -359,21 +376,21 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'webhook', name: 'Webhook', category: 'network',
     icon: 'LinkExternal', color: '251 146 60',
     description: 'Triggers an external webhook URL.',
-    inputs: { url: { label: 'Webhook URL', type: 'text', placeholder: 'https://hooks.example.com/…' }, payload: { label: 'Payload', type: 'text', placeholder: '{{json}}' } },
+    inputs: { url: { label: 'Webhook URL', type: 'text', placeholder: 'https://hooks.example.com/…', required: true }, payload: { label: 'Payload', type: 'text', placeholder: '{{json}}' } },
     outputs: {}, defaults: { url: '', payload: '' }, compatibility: 'api',
   },
   {
     id: 'send_to_n8n', name: 'Send to n8n', category: 'network',
     icon: 'LinkExternal', color: '251 146 60',
     description: 'Sends data to an n8n workflow webhook.',
-    inputs: { webhookUrl: { label: 'n8n Webhook URL', type: 'text', placeholder: 'https://n8n.example.com/webhook/…' }, data: { label: 'Data', type: 'text', placeholder: '{{json}}' } },
+    inputs: { webhookUrl: { label: 'n8n Webhook URL', type: 'text', placeholder: 'https://n8n.example.com/webhook/…', required: true }, data: { label: 'Data', type: 'text', placeholder: '{{json}}' } },
     outputs: {}, defaults: { webhookUrl: '', data: '' }, compatibility: 'api',
   },
   {
     id: 'receive_from_n8n', name: 'Receive from n8n', category: 'network',
     icon: 'Inbox', color: '251 146 60',
     description: 'Receives data from an n8n workflow.',
-    inputs: { webhookUrl: { label: 'n8n Webhook URL', type: 'text', placeholder: 'https://n8n.example.com/webhook/…' } },
+    inputs: { webhookUrl: { label: 'n8n Webhook URL', type: 'text', placeholder: 'https://n8n.example.com/webhook/…', required: true } },
     outputs: { result: 'Data from n8n' },
     defaults: { webhookUrl: '' }, compatibility: 'api',
   },
@@ -383,7 +400,7 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'send_message', name: 'Send Message', category: 'messaging',
     icon: 'MessageCircle', color: '244 114 182',
     description: 'Sends a text message.',
-    inputs: { recipient: { label: 'Recipient', type: 'text', placeholder: '+1 555 000 0000' }, text: { label: 'Message', type: 'text', placeholder: '{{aiResult}}' } },
+    inputs: { recipient: { label: 'Recipient', type: 'text', placeholder: '+1 555 000 0000', required: true }, text: { label: 'Message', type: 'text', placeholder: '{{aiResult}}', required: true } },
     outputs: {}, defaults: { recipient: '', text: '' }, compatibility: 'permission',
     reason: 'Sending messages requires iOS permission.',
     alternative: 'Use Open URL with a messages link.',
@@ -392,24 +409,36 @@ export const ACTION_LIBRARY: ActionDef[] = [
     id: 'create_message', name: 'Create Message', category: 'messaging',
     icon: 'Edit3', color: '244 114 182',
     description: 'Drafts a message without sending.',
-    inputs: { recipient: { label: 'Recipient', type: 'text', placeholder: 'Contact name' }, text: { label: 'Message', type: 'text', placeholder: '{{input}}' } },
+    inputs: { recipient: { label: 'Recipient', type: 'text', placeholder: 'Contact name', required: true }, text: { label: 'Message', type: 'text', placeholder: '{{input}}' } },
     outputs: {}, defaults: { recipient: '', text: '' }, compatibility: 'permission',
   },
   {
     id: 'find_messages', name: 'Find Messages', category: 'messaging',
     icon: 'Search', color: '244 114 182',
     description: 'Searches existing messages.',
-    inputs: { query: { label: 'Search query', type: 'text', placeholder: 'invoice' } },
+    inputs: { query: { label: 'Search query', type: 'text', placeholder: 'invoice', required: true } },
     outputs: { results: 'Matching messages' },
     defaults: { query: '' }, compatibility: 'permission',
     reason: 'Reading message history requires iOS permission.',
     alternative: 'Use Shortcut Input if messages are shared into the Shortcut.',
   },
   {
+    id: 'show_notification', name: 'Show Notification', category: 'messaging',
+    icon: 'Bell', color: '244 114 182',
+    description: 'Shows a notification banner on the iPhone.',
+    inputs: {
+      NotificationActionTitle: { label: 'Title', type: 'text', placeholder: 'Wi-Fi' },
+      NotificationActionBody: { label: 'Body', type: 'text', placeholder: 'Welcome home!', required: true },
+    },
+    outputs: {}, defaults: { NotificationActionTitle: '', NotificationActionBody: '' }, compatibility: 'permission',
+    reason: 'The Shortcuts app needs notification permission to show banners.',
+    alternative: 'Use Speak Text if a banner is not required.',
+  },
+  {
     id: 'read_text', name: 'Read Text', category: 'messaging',
     icon: 'FileText', color: '244 114 182',
     description: 'Reads text from a message source.',
-    inputs: { source: { label: 'Source', type: 'text', placeholder: '{{message}}' } },
+    inputs: { source: { label: 'Source', type: 'text', placeholder: '{{message}}', required: true } },
     outputs: { content: 'Extracted text' },
     defaults: { source: '' }, compatibility: 'permission',
   },
@@ -467,10 +496,67 @@ export interface StudioAction {
   alternative?: string;
 }
 
+/* ========================================================================
+   Workflow trigger — how the Shortcut gets started on the iPhone.
+   A Shortcut itself has no trigger: anything other than "manual" lives in
+   an iOS Personal Automation that runs the Shortcut.
+   ======================================================================== */
+
+export type StudioTriggerKind = 'manual' | 'arrive' | 'leave' | 'time' | 'battery' | 'wifi' | 'app' | 'nfc';
+
+export interface StudioTrigger {
+  kind: StudioTriggerKind;
+  label: string;
+  config?: Record<string, any>;
+}
+
+export const TRIGGER_KIND_OPTIONS: { kind: StudioTriggerKind; label: string; automation: string; hint: string }[] = [
+  { kind: 'manual', label: 'Run manually', automation: '', hint: 'Runs when you tap the Shortcut in the Shortcuts app, from the Home Screen or via Siri. No Personal Automation needed.' },
+  { kind: 'arrive', label: 'Arrive at a place', automation: 'Arrive', hint: 'Needs a Personal Automation with the “Arrive” trigger (e.g. your home address) that runs this Shortcut.' },
+  { kind: 'leave', label: 'Leave a place', automation: 'Leave', hint: 'Needs a Personal Automation with the “Leave” trigger that runs this Shortcut.' },
+  { kind: 'time', label: 'Time of day', automation: 'Time of Day', hint: 'Needs a Personal Automation with the “Time of Day” trigger (set the time and repeat) that runs this Shortcut.' },
+  { kind: 'battery', label: 'Battery level', automation: 'Battery Level', hint: 'Needs a Personal Automation with the “Battery Level” trigger that runs this Shortcut.' },
+  { kind: 'wifi', label: 'Joins a Wi-Fi network', automation: 'Wi-Fi', hint: 'Needs a Personal Automation with the “Wi-Fi” trigger (choose the network) that runs this Shortcut.' },
+  { kind: 'app', label: 'An app is opened', automation: 'App', hint: 'Needs a Personal Automation with the “App” trigger (choose the app, “Is Opened”) that runs this Shortcut.' },
+  { kind: 'nfc', label: 'NFC tag scanned', automation: 'NFC', hint: 'Needs a Personal Automation with the “NFC” trigger — scan your tag once to register it — that runs this Shortcut.' },
+];
+
+export const DEFAULT_TRIGGER: StudioTrigger = { kind: 'manual', label: 'Run manually', config: {} };
+
+export function triggerKindOption(kind: StudioTriggerKind) {
+  return TRIGGER_KIND_OPTIONS.find((t) => t.kind === kind) || TRIGGER_KIND_OPTIONS[0];
+}
+
+/**
+ * Best-effort trigger detection from the user's prompt / the assistant's note.
+ * Only fires when the text clearly describes a Personal Automation trigger,
+ * so a plain "do X" request keeps the manual trigger.
+ */
+export function inferTriggerFromText(prompt: string, note = ''): StudioTrigger | null {
+  const hay = `${prompt}\n${note}`.toLowerCase();
+  const mentionsAutomation = /personal automation|tự động hoá cá nhân|tự động hóa cá nhân/.test(hay);
+  const tests: { kind: StudioTriggerKind; label: string; re: RegExp }[] = [
+    { kind: 'arrive', label: 'Arrive at Home', re: /arrive|arriving|get home|đến nhà|về nhà|tới nhà/ },
+    { kind: 'leave', label: 'Leave Home', re: /leave|leaving|rời nhà|rời khỏi|khi đi khỏi/ },
+    { kind: 'battery', label: 'Battery Level', re: /battery|pin (yếu|xuống|dưới|thấp)|mức pin/ },
+    { kind: 'time', label: 'Time of Day', re: /every (morning|day|evening|night)|each morning|daily at|every day at|\b\d{1,2}(:\d{2})?\s?(am|pm)\b|mỗi (sáng|ngày|tối)|hàng ngày|thời gian trong ngày|time of day/ },
+    { kind: 'wifi', label: 'Joins Wi-Fi', re: /connect(s|ed)? to (the )?wi-?fi|joins? (the )?wi-?fi|kết nối wi-?fi/ },
+    { kind: 'nfc', label: 'NFC Tag', re: /\bnfc\b|thẻ nfc/ },
+    { kind: 'app', label: 'App Opened', re: /when i open|opens? the app|app is opened|khi (tôi )?mở (app|ứng dụng)/ },
+  ];
+  for (const t of tests) {
+    if (t.re.test(hay) && (mentionsAutomation || t.re.test(prompt.toLowerCase()))) {
+      return { kind: t.kind, label: t.label, config: {} };
+    }
+  }
+  return null;
+}
+
 export interface StudioWorkflow {
   id: string;
   name: string;
   description: string;
+  trigger?: StudioTrigger;
   actions: StudioAction[];
   variables: Variable[];
   createdAt: string;
@@ -497,6 +583,7 @@ export function blankStudioWorkflow(name = DEFAULT_WORKFLOW_NAME): StudioWorkflo
     id: `studio_${Date.now().toString(36)}`,
     name,
     description: '',
+    trigger: { ...DEFAULT_TRIGGER },
     actions: [],
     variables: [],
     createdAt: now,
@@ -632,6 +719,230 @@ export function setWorkflowDescription(state: StudioState, desc: string): Studio
   next.workflow.description = desc;
   next.workflow.updatedAt = nowIso();
   return next;
+}
+
+export function setWorkflowTrigger(state: StudioState, trigger: StudioTrigger): StudioState {
+  const next = pushHistory(state);
+  next.workflow.trigger = { ...trigger, config: { ...(trigger.config || {}) } };
+  next.workflow.updatedAt = nowIso();
+  return next;
+}
+
+/* ========================================================================
+   Serialisation — Studio workflow <-> the `actions` array stored on a
+   Shortcut record (server accepts {type,name,config,description}[], max 60).
+   The trigger is NOT part of workflow.actions in the editor; when saving we
+   prepend it as a {type:'trigger'} element so My Shortcuts / ShortcutEdit
+   can show how the Shortcut is started.
+   ======================================================================== */
+
+export interface SerializedShortcutAction {
+  type: string;
+  name: string;
+  config: Record<string, any>;
+  description: string;
+}
+
+export function serializeWorkflowActions(workflow: StudioWorkflow): SerializedShortcutAction[] {
+  const out: SerializedShortcutAction[] = [];
+  const trigger = workflow.trigger;
+  if (trigger && trigger.kind !== 'manual') {
+    out.push({
+      type: 'trigger',
+      name: trigger.label || triggerKindOption(trigger.kind).label,
+      config: { kind: trigger.kind, ...(trigger.config || {}) },
+      description: triggerKindOption(trigger.kind).hint,
+    });
+  }
+  for (const a of workflow.actions) {
+    const def = ACTION_MAP[a.type];
+    out.push({
+      type: a.type,
+      name: a.name,
+      config: { ...(a.config || {}) },
+      description: def?.description || '',
+    });
+  }
+  return out.slice(0, 60);
+}
+
+/** One-line summary of an action's main configuration, shown on its node. */
+export function summarizeActionConfig(action: StudioAction): string {
+  const c = action.config || {};
+  switch (action.type) {
+    case 'set_wifi': return `Turn Wi-Fi ${c.Mode === 'Off' ? 'Off' : 'On'}`;
+    case 'set_airplane_mode': return `Airplane Mode ${c.Mode === 'On' ? 'On' : 'Off'}`;
+    case 'show_notification': {
+      const body = String(c.NotificationActionBody || '').trim();
+      const title = String(c.NotificationActionTitle || '').trim();
+      if (body) return `"${body}"`;
+      if (title) return `"${title}"`;
+      return 'No notification text yet';
+    }
+    case 'wait': return `Wait ${c.seconds ?? 5}s`;
+    case 'if': return String(c.condition || 'No condition yet');
+    case 'set_low_power_mode': return c.enabled === false ? 'Low Power Mode Off' : 'Low Power Mode On';
+    case 'set_brightness': return `Brightness ${c.level ?? 50}%`;
+    case 'set_volume': return `Volume ${c.level ?? 50}%`;
+    case 'open_app': return c.appName ? `Open ${c.appName}` : 'Choose an app';
+    case 'open_url': case 'open_safari': return String(c.url || 'No URL yet');
+    case 'text': return String(c.content || 'Empty text');
+    case 'speak_text': return String(c.text || 'Nothing to speak yet');
+    default: {
+      const first = Object.entries(c).find(([, v]) => v !== '' && v !== null && v !== undefined);
+      if (!first) return ACTION_MAP[action.type]?.description || '';
+      const v = typeof first[1] === 'object' ? JSON.stringify(first[1]) : String(first[1]);
+      return v.length > 60 ? `${v.slice(0, 57)}…` : v;
+    }
+  }
+}
+
+/* ========================================================================
+   Compatibility checker — pure functions over the workflow state.
+   Statuses: supported / setup (Requires Setup) / unsupported / invalid
+   (Invalid Configuration). "All good" is only true when nothing is
+   unsupported or invalid — never while errors remain.
+   ======================================================================== */
+
+export type CompatStatus = 'supported' | 'setup' | 'unsupported' | 'invalid';
+
+export interface CompatIssue {
+  /** StudioAction id, or 'trigger' for the trigger node, or null for workflow-level items. */
+  nodeKey: string | null;
+  actionName: string;
+  status: CompatStatus;
+  message: string;
+}
+
+export interface CompatibilityReport {
+  total: number;
+  supported: number;
+  setup: number;
+  unsupported: number;
+  invalid: number;
+  allGood: boolean;
+  issues: CompatIssue[];
+  permissions: string[];
+  setupRequirements: string[];
+}
+
+const PERMISSION_BY_TYPE: Record<string, string> = {
+  get_current_location: 'Location access (for Get Current Location)',
+  show_notification: 'Notifications permission for the Shortcuts app',
+  send_message: 'Messages access (to send messages)',
+  create_message: 'Messages access (to draft messages)',
+  find_messages: 'Messages access (to read message history)',
+  get_clipboard: 'Clipboard access (iOS asks when the Shortcut reads the clipboard)',
+  set_wifi: 'Wi-Fi control permission',
+  set_airplane_mode: 'Airplane Mode control permission',
+};
+
+/** Labels of required config fields that are still empty for one action. */
+export function missingRequiredFields(action: StudioAction): string[] {
+  const def = ACTION_MAP[action.type];
+  if (!def) return [];
+  const missing: string[] = [];
+  for (const [key, input] of Object.entries(def.inputs)) {
+    if (!input.required) continue;
+    const v = action.config?.[key];
+    if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) missing.push(input.label || key);
+  }
+  // Number fields holding a non-number are invalid too.
+  for (const [key, input] of Object.entries(def.inputs)) {
+    if (input.type !== 'number') continue;
+    const v = action.config?.[key];
+    if (v !== undefined && v !== null && v !== '' && Number.isNaN(Number(v))) missing.push(`${input.label || key} (must be a number)`);
+  }
+  return missing;
+}
+
+export function actionCompatStatus(action: StudioAction): CompatStatus {
+  const def = ACTION_MAP[action.type];
+  if (!def || def.compatibility === 'unsupported') return 'unsupported';
+  if (missingRequiredFields(action).length > 0) return 'invalid';
+  if (def.compatibility === 'api' || def.compatibility === 'permission') return 'setup';
+  return 'supported';
+}
+
+export function checkCompatibility(workflow: StudioWorkflow): CompatibilityReport {
+  const issues: CompatIssue[] = [];
+  const permissions = new Set<string>();
+  const setupRequirements = new Set<string>();
+  let supported = 0, setup = 0, unsupported = 0, invalid = 0;
+
+  for (const action of workflow.actions) {
+    const def = ACTION_MAP[action.type];
+    const status = actionCompatStatus(action);
+    if (status === 'supported') supported++;
+    if (status === 'setup') setup++;
+    if (status === 'unsupported') unsupported++;
+    if (status === 'invalid') invalid++;
+
+    if (!def) {
+      issues.push({ nodeKey: action.id, actionName: action.name, status: 'unsupported', message: `“${action.type}” is not in the Action Registry — the AI may have invented it. Remove it or replace it with a library action.` });
+      continue;
+    }
+    if (def.compatibility === 'unsupported') {
+      issues.push({ nodeKey: action.id, actionName: action.name, status: 'unsupported', message: def.reason || 'This action is not supported on iOS.' });
+    }
+    const missing = missingRequiredFields(action);
+    if (missing.length > 0) {
+      issues.push({ nodeKey: action.id, actionName: action.name, status: 'invalid', message: `Missing required configuration: ${missing.join(', ')}.` });
+    }
+    if (def.compatibility === 'api') {
+      setupRequirements.add(`“${action.name}” needs an external API / provider configured (API key or webhook URL) before it can run on the iPhone.`);
+    }
+    if (def.compatibility === 'permission' && def.reason) {
+      setupRequirements.add(def.reason);
+    }
+    const perm = PERMISSION_BY_TYPE[action.type];
+    if (perm) permissions.add(perm);
+    else if (def.compatibility === 'permission') permissions.add(`Permission required for “${action.name}”`);
+  }
+
+  const trigger = workflow.trigger;
+  if (trigger && trigger.kind !== 'manual') {
+    const opt = triggerKindOption(trigger.kind);
+    setupRequirements.add(`Create a Personal Automation in the Shortcuts app (“${opt.automation}” trigger) that runs this Shortcut — a Shortcut cannot start itself this way.`);
+    issues.push({ nodeKey: 'trigger', actionName: 'Trigger', status: 'setup', message: opt.hint });
+  }
+  if (workflow.actions.length === 0) {
+    issues.push({ nodeKey: null, actionName: 'Workflow', status: 'invalid', message: 'The workflow has no actions yet — add at least one action before exporting.' });
+    invalid++;
+  }
+
+  return {
+    total: workflow.actions.length,
+    supported, setup, unsupported, invalid,
+    allGood: unsupported === 0 && invalid === 0 && workflow.actions.length > 0,
+    issues,
+    permissions: [...permissions],
+    setupRequirements: [...setupRequirements],
+  };
+}
+
+/* ========================================================================
+   Installation Guide — steps generated from the actual workflow data.
+   ======================================================================== */
+
+export function buildInstallationGuide(workflow: StudioWorkflow): string[] {
+  const steps: string[] = [];
+  const name = workflow.name || 'My Shortcut';
+  steps.push('Open the Shortcuts app on your iPhone.');
+  steps.push(`Tap + to create a new Shortcut and name it exactly “${name}” (the name must match this workflow).`);
+  workflow.actions.forEach((action, i) => {
+    const summary = summarizeActionConfig(action);
+    steps.push(`Add Action ${i + 1}: search for “${action.name}” and add it${summary ? ` — set it to: ${summary}` : ''}.`);
+  });
+  const trigger = workflow.trigger;
+  if (trigger && trigger.kind !== 'manual') {
+    const opt = triggerKindOption(trigger.kind);
+    steps.push(`Go to the Automation tab and tap + → Create Personal Automation → choose “${opt.automation}”.`);
+    steps.push(`Configure the ${opt.automation} trigger (${trigger.label}), then add the “Run Shortcut” action and select “${name}”. Turn off “Ask Before Running” if iOS offers it and you want it to run unattended.`);
+  }
+  steps.push('Run the Shortcut once manually and allow any permissions iOS asks for (notifications, location, Wi-Fi control…).');
+  steps.push('Use Test Run in this Studio to review the simulated flow — it does not execute anything on the iPhone itself.');
+  return steps;
 }
 
 export function addVariable(state: StudioState, actionId: string, outputVarId: string, varName: string): StudioState {

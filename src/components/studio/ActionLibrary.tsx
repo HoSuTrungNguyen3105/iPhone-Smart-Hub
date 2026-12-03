@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import type { ActionDef, StudioAction } from '../../lib/studio';
 import { createActionFromDef, ACTION_LIBRARY } from '../../lib/studio';
 import { Field, Modal } from '../ui';
@@ -104,6 +104,88 @@ export function ActionLibrary({ open, onClose, onAdd }: ActionLibraryProps) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/* ========================================================================
+   ActionLibraryPanel — sidebar column variant (desktop builder layout).
+   Grouped by category with counts, expand/collapse, search, click or drag
+   to add. Only actions defined in ACTION_LIBRARY (the Action Registry)
+   can be added.
+   ======================================================================== */
+
+export function ActionLibraryPanel({ onAdd }: { onAdd: (action: StudioAction) => void }) {
+  const [q, setQ] = useState('');
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  const groups = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    return Object.entries(CATEGORY_LABELS)
+      .map(([id, label]) => {
+        const all = ACTION_LIBRARY.filter((a) => a.category === id);
+        const items = query
+          ? all.filter((a) => a.name.toLowerCase().includes(query) || a.description.toLowerCase().includes(query))
+          : all;
+        return { id, label, count: all.length, items };
+      })
+      .filter((g) => g.items.length > 0);
+  }, [q]);
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-line/70 px-3 py-2.5">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-sm font-semibold text-ink">Action Library</span>
+          <span className="text-[10px] text-mute">{ACTION_LIBRARY.length} actions</span>
+        </div>
+        <div className="relative">
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-mute" />
+          <input
+            className="field pl-8 text-sm"
+            placeholder="Search actions…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="flex-1 overflow-y-auto p-2">
+        {groups.length === 0 && (
+          <div className="py-10 text-center text-xs text-mute">No actions match your search.</div>
+        )}
+        {groups.map((g) => {
+          const isCollapsed = !!collapsed[g.id] && !q.trim();
+          return (
+            <div key={g.id} className="mb-1">
+              <button
+                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left hover:bg-raised/50"
+                onClick={() => setCollapsed((c) => ({ ...c, [g.id]: !c[g.id] }))}
+              >
+                {isCollapsed ? <ChevronRight size={13} className="text-mute" /> : <ChevronDown size={13} className="text-mute" />}
+                <span className="flex-1 text-xs font-semibold text-ink">{g.label}</span>
+                <span className="text-[10px] text-mute">{g.count}</span>
+              </button>
+              {!isCollapsed && (
+                <div className="space-y-1.5 px-1 pb-1">
+                  {g.items.map((def) => (
+                    <div
+                      key={def.id}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('application/x-studio-action-def', def.id);
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      title="Click or drag into the canvas to add"
+                    >
+                      <ActionLibraryItem def={def} onAdd={onAdd} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

@@ -1,65 +1,60 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Share2, HardDrive } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useMemo } from 'react';
 import { api } from '../lib/api';
 import { db } from '../lib/db';
 import type { Shortcut } from '../lib/types';
-import { blankStudioState } from '../lib/studio';
+import { blankStudioState, serializeWorkflowActions, type StudioWorkflow } from '../lib/studio';
 import { StudioLayout } from '../components/studio/StudioLayout';
 
+export interface StudioSaveOptions {
+  /** Existing server-side shortcut id (autosave draft) to update instead of creating a new record. */
+  existingId?: string | null;
+  /** Main Save promotes the draft to an active shortcut; autosave keeps it inactive. */
+  activate?: boolean;
+}
+
 export default function Studio() {
-  const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const nav = useNavigate();
+  const initialState = useMemo(() => blankStudioState('My Shortcut'), []);
 
-  const initialState = blankStudioState('My Shortcut');
+  /**
+   * Persist the workflow as a Shortcut catalogue entry (MongoDB via the API)
+   * so it shows up in My Shortcuts / ShortcutEdit — including the generated
+   * action steps and the trigger (prepended as a {type:'trigger'} element).
+   * Returns the saved record so the layout can remember the draft id.
+   */
+  const handleSave = useCallback(async (workflow: StudioWorkflow, opts: StudioSaveOptions = {}): Promise<Shortcut> => {
+    const payload = {
+      name: workflow.name,
+      category: 'Studio',
+      description: workflow.description || '',
+      status: opts.activate ? 'active' : 'inactive',
+      favorite: false,
+      inputTemplate: '',
+      hotkey: '',
+      actions: serializeWorkflowActions(workflow),
+    };
+    const saved = opts.existingId
+      ? await api.put<Shortcut>(`/shortcuts/${opts.existingId}`, payload)
+      : await api.post<Shortcut>('/shortcuts', payload);
+    db.log(
+      opts.activate ? 'studio.save' : 'studio.autosave',
+      `${opts.activate ? 'Saved' : 'Autosaved'} studio workflow "${workflow.name}"`,
+      { actionCount: workflow.actions?.length || 0, id: saved.id },
+    );
+    return saved;
+  }, []);
 
-  const handleSave = useCallback(async (workflow: any) => {
-    setSaving(true);
-    try {
-      // Persist as a shortcut catalogue entry via the API (MongoDB) so it shows up in My Shortcuts
-      await api.post('/shortcuts', {
-        name: workflow.name,
-        category: 'Studio',
-        description: workflow.description || '',
-        status: 'active',
-        favorite: false,
-        inputTemplate: '',
-        hotkey: '',
-      });
-      db.log('studio.save', `Saved studio workflow "${workflow.name}"`, { actionCount: workflow.actions?.length || 0 });
-      nav('/shortcuts', { replace: true });
-    } catch (e: any) {
-      // Fallback: if endpoint missing, still log the save intent
-      db.log('studio.save-failed', `Failed to save "${workflow.name}"`, { error: String(e?.message || e) });
-    } finally {
-      setSaving(false);
-    }
-  }, [nav]);
-
-  const handleExport = useCallback(async (workflow: any) => {
-    setExporting(true);
-    try {
-      const payload = {
-        format: 'iphone-smart-hub/studio@1',
-        exportedAt: new Date().toISOString(),
-        workflow,
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `studio-${workflow.name.replace(/\s+/g, '-')}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      db.log('studio.export', `Exported studio workflow "${workflow.name}"`);
-    } catch (e: any) {
-      console.error('Export failed', e);
-    } finally {
-      setExporting(false);
-    }
+  /** Download an export package prepared (and already validated) by the layout. */
+  const handleExport = useCallback(async (payload: unknown, filename: string) => {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    db.log('studio.export', `Exported studio package "${filename}"`);
   }, []);
 
   return (

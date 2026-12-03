@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Send, Sparkles, Bot, User, AlertTriangle, RefreshCw, Check } from 'lucide-react';
 import { api } from '../../lib/api';
-import type { StudioAction } from '../../lib/studio';
-import { createActionFromDef, ACTION_MAP } from '../../lib/studio';
+import type { StudioAction, StudioTrigger } from '../../lib/studio';
+import { createActionFromDef, ACTION_MAP, inferTriggerFromText } from '../../lib/studio';
 import type { ShortcutAction } from '../../lib/types';
 import { Spinner, Badge } from '../ui';
 import { cx } from '../../lib/utils';
@@ -28,6 +28,8 @@ interface AIChatPanelProps {
   shortcutContext?: ShortcutAIContext;
   /** When set, assistant replies with steps get an "Apply" button that fills the shortcut form. */
   onApplyShortcut?: (suggestion: ShortcutAISuggestion) => void;
+  /** Called when the request clearly implies a Personal Automation trigger (arrive home, battery…). */
+  onTriggerHint?: (trigger: StudioTrigger) => void;
 }
 
 interface ChatMessage {
@@ -41,7 +43,7 @@ interface ChatMessage {
 
 const EXAMPLES = [
   'Every morning at 7 AM, play Spotify.',
-  'When battery drops below 20%, enable Low Power Mode.',
+  'When battery drops below 20%, show notification.',
   'When I arrive home, turn on Wi-Fi.',
   'Summarize shared URLs using AI.',
   'Read my new notifications aloud.',
@@ -101,7 +103,7 @@ function ActionSteps({ actions }: { actions: ShortcutAction[] }) {
   );
 }
 
-export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShortcut }: AIChatPanelProps) {
+export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShortcut, onTriggerHint }: AIChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -231,13 +233,17 @@ export function AIChatPanel({ workflow, onGenerate, shortcutContext, onApplyShor
         // createActionFromDef drops the description text; keep the server-provided name.
         newActions.forEach((na, i) => { na.name = rawActions[i].name || na.name; });
         onGenerate(newActions);
+        if (onTriggerHint) {
+          const hinted = inferTriggerFromText(userMsg, r.note || '');
+          if (hinted) onTriggerHint(hinted);
+        }
       }
     } catch (e: any) {
       setMessages((prev) => [...prev, { role: 'assistant', content: e.message || 'Failed to generate. Please try again.', ts: new Date().toISOString() }]);
     } finally {
       setBusy(false);
     }
-  }, [input, busy, messages, overrideActive, switchProvider, switchModelValue, workflow, shortcutContext, onGenerate]);
+  }, [input, busy, messages, overrideActive, switchProvider, switchModelValue, workflow, shortcutContext, onGenerate, onTriggerHint]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
