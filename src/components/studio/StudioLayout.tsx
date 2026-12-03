@@ -228,7 +228,7 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
   return (
     <div className="flex flex-col h-full">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line/70 bg-panel/90 backdrop-blur px-4 py-2.5 sm:px-6 safe-top">
+      <header className="sticky z-20 flex items-center justify-between gap-3 border-b border-line/70 bg-panel/90 backdrop-blur p-2">
         <div className="flex items-center gap-2.5">
           <div className="flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">
             <HardDrive size={16} className="text-mute" />
@@ -276,7 +276,7 @@ export function StudioLayout({ initialState, onSave, onExport }: StudioLayoutPro
             backgroundSize: '24px 24px',
           }} />
 
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-2">
             <div className="max-w-3xl mx-auto">
               {/* Workflow header */}
               <div className="mb-6 flex items-center justify-between gap-3">

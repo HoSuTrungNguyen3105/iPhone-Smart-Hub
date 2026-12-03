@@ -276,7 +276,7 @@ export function Shell() {
             <QuickAction />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-3 py-5 sm:px-5 sm:py-6 safe-bottom">
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-2 safe-bottom">
           {/* Route-level loading lives only inside <main>: the sidebar and header
               stay mounted when switching pages, so only the right-hand body loads. */}
           <Suspense fallback={<Loading label="Loading page…" />}>
