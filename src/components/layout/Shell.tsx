@@ -63,7 +63,10 @@ function Sidebar({ collapsed, onToggle, onNavigate, drawer }: { collapsed: boole
           {!c && (
             <>
               <div className="min-w-0 flex-1 leading-tight">
-                <div className="truncate text-sm font-medium">{settings?.displayName || 'Admin'}</div>
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-sm font-medium">{settings?.displayName || user?.name || 'Admin'}</span>
+                  {user && <Badge tone={user.role === 'admin' ? 'accent' : 'mute'}>{user.role === 'admin' ? 'Admin' : 'User'}</Badge>}
+                </div>
                 <div className="truncate text-[11px] text-mute">{user?.email}</div>
               </div>
               <button className="btn btn-ghost btn-sm" onClick={logout} title="Sign out" aria-label="Sign out"><LogOut size={15} /></button>

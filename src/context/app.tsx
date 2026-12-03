@@ -9,12 +9,19 @@ import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 type ToastKind = 'ok' | 'err' | 'info';
 interface ToastItem { id: number; kind: ToastKind; text: string }
 
+export interface SessionUser {
+  email: string;
+  name: string;
+  role: 'admin' | 'user';
+}
+
 interface Ctx {
-  user: { email: string } | null;
+  user: SessionUser | null;
   booting: boolean;
   meta: Meta | null;
   settings: Settings | null;
   login: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string, role: 'admin' | 'user') => Promise<void>;
   logout: () => Promise<void>;
   refreshMeta: () => Promise<void>;
   saveSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -30,7 +37,7 @@ function applyTheme(theme: Settings['theme'] | undefined) {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<{ email: string } | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [booting, setBooting] = useState(true);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -54,9 +61,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     db.patchDevice({ lastConnectedAt: new Date().toISOString() });
   }, []);
 
-  const finishLogin = useCallback(async (email: string) => {
+  const finishLogin = useCallback(async (u: SessionUser) => {
     await loadSession();
-    setUser({ email });
+    setUser(u);
   }, [loadSession]);
 
   useEffect(() => {
@@ -66,8 +73,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     (async () => {
       try {
-        const me = await api.get<{ email: string }>('/auth/me');
-        await finishLogin(me.email);
+        const me = await api.get<SessionUser>('/auth/me');
+        await finishLogin(me);
       } catch {
         setUser(null); // chưa đăng nhập (hoặc server chưa chạy) → hiện màn Login
       } finally {
@@ -103,8 +110,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       user, booting, meta, settings, toast,
       login: async (email, password) => {
-        const r = await api.post<{ email: string }>('/auth/login', { email: email.trim(), password });
-        await finishLogin(r.email);
+        const r = await api.post<SessionUser>('/auth/login', { email: email.trim(), password });
+        await finishLogin(r);
+      },
+      register: async (name, email, password, role) => {
+        const r = await api.post<SessionUser>('/auth/register', { name: name.trim(), email: email.trim(), password, role });
+        await finishLogin(r);
       },
       logout: async () => {
         try {

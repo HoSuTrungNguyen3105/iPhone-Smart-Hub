@@ -5,6 +5,7 @@
  * Ít collection, gom theo lĩnh vực (đúng 4 collection trong 1 database):
  *   meta      — doc đơn lẻ key-value (settings, meta, device, vaultCheck qua
  *               getDoc/setDoc) + providers (type='providers')
+ *               + users đăng kí (type='user')
  *   shortcuts — riêng phím tắt (truy vấn/liệt kê nhiều, tách riêng cho rõ)
  *   workflows — workflows + executions + triggers (type='workflows' |
  *               'executions' | 'triggers')
@@ -14,6 +15,7 @@
  */
 export const COLLECTION_MAP = {
   providers: { collection: 'meta', type: 'providers' },
+  users: { collection: 'meta', type: 'user' },
   shortcuts: { collection: 'shortcuts', type: 'shortcuts' },
   workflows: { collection: 'workflows', type: 'workflows' },
   executions: { collection: 'workflows', type: 'executions' },

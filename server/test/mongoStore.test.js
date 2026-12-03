@@ -33,13 +33,15 @@ test('grouping: ít collection, gom theo lĩnh vực', () => {
   const cols = new Set(Object.values(mapAll()).map((m) => m.collection));
   function mapAll() {
     const out = {};
-    for (const c of ['providers', 'shortcuts', 'workflows', 'executions', 'triggers', 'notes', 'tasks', 'clipboard', 'conversations', 'activities', 'usage', 'vault', 'widgets']) out[c] = mapCollection(c);
+    for (const c of ['providers', 'users', 'shortcuts', 'workflows', 'executions', 'triggers', 'notes', 'tasks', 'clipboard', 'conversations', 'activities', 'usage', 'vault', 'widgets']) out[c] = mapCollection(c);
     return out;
   }
   assert.deepEqual([...cols].sort(), ['library', 'meta', 'shortcuts', 'workflows']);
   assert.equal(mapCollection('executions').collection, 'workflows');
   assert.equal(mapCollection('notes').collection, 'library');
   assert.equal(mapCollection('providers').collection, 'meta');
+  // user đăng kí nằm chung collection meta (type='user'), không tạo collection mới
+  assert.deepEqual(mapCollection('users'), { collection: 'meta', type: 'user' });
 });
 
 test('MongoStore: mọi loại dữ liệu nằm trong 4 collection, phân biệt bằng type', async () => {
@@ -53,8 +55,11 @@ test('MongoStore: mọi loại dữ liệu nằm trong 4 collection, phân biệ
   await store.insert('executions', { id: 'e1', workflowId: 'w1' });
   await store.insert('notes', { id: 'n1', title: 'N' });
   await store.insert('providers', { id: 'openai', enabled: true });
+  await store.insert('users', { id: 'u1', email: 'a@b.c', role: 'admin' });
 
   assert.deepEqual(Object.keys(byName).sort(), ['library', 'meta', 'shortcuts', 'workflows']);
+  assert.equal((await store.list('users')).length, 1);
+  assert.equal((await store.get('users', 'u1')).email, 'a@b.c');
   assert.equal((await store.list('shortcuts')).length, 1);
   assert.equal((await store.list('workflows')).length, 1); // executions không lẫn vào workflows
   assert.equal((await store.list('executions'))[0].id, 'e1');
