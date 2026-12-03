@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useApp } from './context/app';
 import { Shell } from './components/layout/Shell';
@@ -40,7 +40,6 @@ export default function App() {
             <Route path="composer" element={<Composer />} />
             <Route path="integrations" element={<Integrations />} />
             <Route path="shortcuts" element={<Shortcuts />} />
-            <Route path="shortcuts/edit" element={<Studio />} />
             <Route path="workflows" element={<WorkflowList />} />
             <Route path="workflows/:id" element={<WorkflowEdit />} />
             <Route path="history" element={<History />} />
@@ -54,6 +53,16 @@ export default function App() {
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
+          {/* Shortcut Studio is a full-screen workspace: no Shell sidebar/header.
+              Still behind login because App renders <Login/> when there is no user. */}
+          <Route
+            path="shortcuts/edit"
+            element={(
+              <Suspense fallback={<Loading label="Opening Shortcut Studio…" />}>
+                <Studio />
+              </Suspense>
+            )}
+          />
         </Routes>
     </BrowserRouter>
   );
